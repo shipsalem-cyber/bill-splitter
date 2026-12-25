@@ -19,6 +19,17 @@ async function recognize(worker: Worker, canvas: HTMLCanvasElement): Promise<Sca
   return parseReceiptLines(lines);
 }
 
+/** Reads a second time only when the first does not add up, and never loses the first to a failing second. */
+export async function readBest(first: () => Promise<ScanResult>, second: () => Promise<ScanResult>): Promise<ScanResult> {
+  const result = await first();
+  if (addsUp(result)) return result;
+  try {
+    return betterScan(result, await second());
+  } catch {
+    return result;
+  }
+}
+
 /** Reads receipts on this device with Tesseract. All its files come from our own site. */
 export function createDeviceReader(): ReceiptReader {
   let starting: Promise<Worker> | null = null;
@@ -27,15 +38,22 @@ export function createDeviceReader(): ReceiptReader {
   async function start(): Promise<Worker> {
     const { createWorker, OEM, PSM } = await import('tesseract.js');
     const files = new URL('ocr', document.baseURI).href;
-    const worker = await createWorker('eng', OEM.LSTM_ONLY, {
+    // Tesseract never settles when its language file fails, so fetch that first and also listen for its errors.
+    const language = await fetch(`${files}/eng.traineddata.gz`);
+    if (!language.ok) throw new Error('The language file could not be downloaded');
+    await language.arrayBuffer();
+    let fail!: (e: unknown) => void;
+    const failed = new Promise<never>((_, reject) => { fail = reject; });
+    failed.catch(() => {});
+    const worker = await Promise.race([failed, createWorker('eng', OEM.LSTM_ONLY, {
       workerPath: `${files}/worker.min.js`,
       corePath: files,
       langPath: files,
       workerBlobURL: false,
       cacheMethod: 'none',
       logger: (m) => { if (m.status === 'recognizing text') report(m.progress); },
-      errorHandler: () => {},
-    });
+      errorHandler: fail,
+    })]);
     // Keeps a name and its price on one line even with a wide gap between them.
     await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK });
     return worker;
@@ -53,12 +71,10 @@ export function createDeviceReader(): ReceiptReader {
         starting = null;
         throw new ReaderUnavailableError();
       }
-      report = (p) => onProgress(p / 2);
-      let result = await recognize(worker, canvas);
-      if (!addsUp(result)) {
-        report = (p) => onProgress(0.5 + p / 2);
-        result = betterScan(result, await recognize(worker, await prepareImage(file, true)));
-      }
+      const result = await readBest(
+        () => { report = (p) => onProgress(p / 2); return recognize(worker, canvas); },
+        async () => { report = (p) => onProgress(0.5 + p / 2); return recognize(worker, await prepareImage(file, true)); },
+      );
       if (result.items.length === 0 && result.printedTotalCents === null) throw new NoTextError();
       return result;
     },

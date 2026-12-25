@@ -57,7 +57,7 @@ function matchPayments(balances: Balance[]): Payment[] {
 export function settlementMessage(trip: Trip, s: Settlement): string {
   const name = (id: string) => trip.people.find((p) => p.id === id)?.name ?? '?';
   const lines = [`${trip.name}: ${formatMoney(s.total)}`];
-  if (s.payments.length === 0) lines.push('Everyone is settled up');
+  if (s.payments.length === 0) lines.push(s.unfinishedIds.length === trip.receipts.length ? 'Nothing to settle yet' : 'Everyone is settled up');
   for (const p of s.payments) lines.push(`${name(p.from)} pays ${name(p.to)} ${formatMoney(p.cents)}`);
   const n = s.unfinishedIds.length;
   if (n) lines.push(`${n} unfinished ${n === 1 ? 'receipt' : 'receipts'} not included`);

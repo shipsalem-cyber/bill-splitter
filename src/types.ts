@@ -21,6 +21,8 @@ export type Tip =
 
 export interface Receipt {
   id: string;
+  /** Read from a photo, so lines may be missing or misread */
+  scanned: boolean;
   name: string;
   /** YYYY-MM-DD */
   date: string;
@@ -32,6 +34,7 @@ export interface Receipt {
   serviceCents: Cents;
   discountCents: Cents;
   printedTotalCents: Cents | null;
+  /** The user chose to go on although the total differs, or could not be read */
   mismatchAccepted: boolean;
   tip: Tip;
   payerId: string | null;

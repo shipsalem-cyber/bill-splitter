@@ -3,7 +3,7 @@ import type { Cents, Item, Person, Receipt } from './types';
 
 export function newReceipt(date: string): Receipt {
   return {
-    id: crypto.randomUUID(), name: '', date, items: [], taxCents: 0, taxIncluded: false, taxIncludedByHand: false, serviceCents: 0,
+    id: crypto.randomUUID(), scanned: false, name: '', date, items: [], taxCents: 0, taxIncluded: false, taxIncludedByHand: false, serviceCents: 0,
     discountCents: 0, printedTotalCents: null, mismatchAccepted: false, tip: { kind: 'none' }, payerId: null, imageHash: null,
   };
 }
@@ -54,7 +54,7 @@ export function newItem(over: Partial<Item> = {}): Item {
   return { id: crypto.randomUUID(), name: '', cents: null, quantity: 1, personIds: [], doubtful: false, ...over };
 }
 
-export type Problem = 'no-items' | 'missing-price' | 'unassigned' | 'discount-too-large' | 'mismatch' | 'no-payer';
+export type Problem = 'no-items' | 'missing-price' | 'unassigned' | 'discount-too-large' | 'mismatch' | 'no-total' | 'no-payer';
 
 /** What still has to be done. An empty list means the receipt is finished. */
 export function receiptProblems(r: Receipt): Problem[] {
@@ -65,6 +65,7 @@ export function receiptProblems(r: Receipt): Problem[] {
   if (r.items.some((i) => i.personIds.length === 0)) problems.push('unassigned');
   if (!missing && itemsTotal(r) > 0 && r.discountCents > itemsTotal(r)) problems.push('discount-too-large');
   if (receiptDifference(r) && !r.mismatchAccepted) problems.push('mismatch');
+  if (r.scanned && r.printedTotalCents === null && !r.mismatchAccepted) problems.push('no-total');
   if (!r.payerId) problems.push('no-payer');
   return problems;
 }

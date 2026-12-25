@@ -46,3 +46,8 @@ test('2,000 random trips settle exactly, with few payments', () => {
     if (!ok) throw new Error(`case ${i}: ${JSON.stringify(t)}`);
   }
 });
+
+test('the message does not claim everyone is settled when no receipt is finished', () => {
+  const t = trip({ receipts: [receipt()] });
+  expect(settlementMessage(t, settleTrip(t))).toBe('Beach weekend: 0.00\nNothing to settle yet\n1 unfinished receipt not included');
+});

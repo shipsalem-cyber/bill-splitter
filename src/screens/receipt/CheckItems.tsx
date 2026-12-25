@@ -30,6 +30,7 @@ export function CheckItems({ trip, receipt: r, update, error, photoUrl, onDelete
   const [problem, setProblem] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const difference = receiptDifference(r);
+  const noTotal = r.scanned && r.printedTotalCents === null;
 
   const amounts = (patch: Partial<Receipt>) => { setProblem(null); setAsking(false); void update((x) => changeAmounts(x, patch)); };
   const changeItem = (id: string, patch: Partial<Item>) => {
@@ -56,7 +57,7 @@ export function CheckItems({ trip, receipt: r, update, error, photoUrl, onDelete
     if (problems.includes('missing-price')) return setProblem('Every item needs a price');
     if (problems.includes('no-items')) return setProblem('Add at least one item with a price');
     if (problems.includes('discount-too-large')) return setProblem('The discount is more than the items');
-    if (problems.includes('mismatch')) return setAsking(true);
+    if (problems.includes('mismatch') || problems.includes('no-total')) return setAsking(true);
     onConfirmed();
   }
 
@@ -105,12 +106,13 @@ export function CheckItems({ trip, receipt: r, update, error, photoUrl, onDelete
           </label>
         )}
 
+        {noTotal && !asking && <Notice>The total couldn't be read. Enter it to check the items.</Notice>}
         {difference !== null && difference !== 0 && !asking && <Notice>{differenceText(difference)}</Notice>}
         <footer>
           {problem && <p className="error" role="alert">{problem}</p>}
-          {asking && difference !== null && (
-            <div role="group" aria-label="The total does not match" className="confirm">
-              <p>{differenceText(difference)}. Some lines may be missing or misread.</p>
+          {asking && (noTotal || difference !== null) && (
+            <div role="group" aria-label={noTotal ? 'No total to check against' : 'The total does not match'} className="confirm">
+              <p>{noTotal ? "There is no total to check against" : differenceText(difference!)}. Some lines may be missing or misread.</p>
               <button
                 type="button"
                 onClick={async () => { if (await update((x) => ({ ...x, mismatchAccepted: true }))) onConfirmed(); }}

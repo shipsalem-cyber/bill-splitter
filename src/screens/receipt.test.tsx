@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../App';
-import { deleteTrip, getTrip, listTrips, putTrip } from '../storage';
+import { deleteTrip, getTrip, listTrips, putTrip, updateTrip } from '../storage';
 import { dinner, item, receipt, trip } from '../test-helpers';
 import type { Receipt } from '../types';
 
@@ -130,4 +130,21 @@ test('says when a receipt does not exist', async () => {
   await putTrip(trip());
   open('#/trip/trip/receipt/nope');
   expect(await screen.findByText('Receipt not found')).toBeVisible();
+});
+
+test('someone removed in another tab cannot be put on an item or chosen as payer', async () => {
+  const { user } = await openReceipt(receipt({ id: 'r', items: [item('Coke', 350, [])] }));
+  await user.click(await screen.findByRole('button', { name: 'Next' }));
+  await screen.findByRole('button', { name: 'Sara, Coke' });
+  await updateTrip('trip', (t) => ({ ...t, people: t.people.filter((p) => p.id !== 'sara') }));
+  await user.click(button('Sara, Coke'));
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Sara, Coke' })).toBeNull());
+  expect((await saved()).items[0].personIds).toEqual([]);
+  await user.click(button('Ali, Coke'));
+  await user.click(button('Next'));
+  await screen.findByRole('heading', { name: 'Tip and payer' });
+  await updateTrip('trip', (t) => ({ ...t, people: t.people.filter((p) => p.id !== 'omar') }));
+  await user.click(button('Omar'));
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Omar' })).toBeNull());
+  expect((await saved()).payerId).toBeNull();
 });

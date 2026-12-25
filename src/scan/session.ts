@@ -15,9 +15,10 @@ export interface ScanSession {
 
 /** Lives outside the screens, so leaving the trip page does not lose a scan in progress. */
 let session: ScanSession | null = null;
+let stop: AbortController | null = null;
 const listeners = new Set<() => void>();
-const set = (patch: Partial<ScanSession> | null) => {
-  session = patch && session ? { ...session, ...patch } : null;
+const show = (next: ScanSession | null) => {
+  session = next;
   listeners.forEach((l) => l());
 };
 
@@ -33,19 +34,35 @@ export function useScanSession(tripId: string): ScanSession | null {
 export const isScanning = () => session?.running ?? false;
 
 export function dismissScan() {
-  if (!isScanning()) set(null);
+  if (!isScanning()) show(null);
 }
 
-/** Returns the ids of the receipts that were added. */
+/** Stops reading. Receipts that were already added stay. With a trip id, only that trip's scan is stopped. */
+export function cancelScan(tripId?: string) {
+  if (tripId && session?.tripId !== tripId) return;
+  stop?.abort();
+  show(null);
+}
+
+/** Returns the ids of the receipts that were added, or none if the scan was cancelled. */
 export async function startScan(tripId: string, files: File[]): Promise<string[]> {
   if (isScanning() || files.length === 0) return [];
-  session = { tripId, running: true, progress: null, duplicate: null, addedIds: [], failed: [], error: null };
+  const mine = new AbortController();
+  stop = mine;
+  let state: ScanSession = { tripId, running: true, progress: null, duplicate: null, addedIds: [], failed: [], error: null };
+  // A cancelled scan must not draw over the one that came after it.
+  const set = (patch: Partial<ScanSession>) => {
+    state = { ...state, ...patch };
+    if (!mine.signal.aborted) show(state);
+  };
+  set({});
   const reader = createDeviceReader();
   try {
     const { failed } = await scanFiles(tripId, files, {
       reader,
+      signal: mine.signal,
       onProgress: (progress) => set({ progress }),
-      onAdded: (id) => set({ addedIds: [...session!.addedIds, id] }),
+      onAdded: (id) => set({ addedIds: [...state.addedIds, id] }),
       confirmDuplicate: (name) => new Promise((resolve) => {
         set({ duplicate: { name, answer: (add) => { set({ duplicate: null }); resolve(add); } } });
       }),
@@ -57,5 +74,5 @@ export async function startScan(tripId: string, files: File[]): Promise<string[]
     set({ running: false, progress: null, duplicate: null });
     void reader.close();
   }
-  return session!.addedIds;
+  return mine.signal.aborted ? [] : state.addedIds;
 }

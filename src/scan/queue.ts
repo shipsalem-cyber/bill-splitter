@@ -21,7 +21,7 @@ export async function hashFile(file: Blob): Promise<string | null> {
 }
 
 function toReceipt(scan: ScanResult, imageHash: string | null): Receipt {
-  return changeAmounts({ ...newReceipt(today()), imageHash }, {
+  return changeAmounts({ ...newReceipt(today()), scanned: true, imageHash }, {
     items: scan.items.map((i) => newItem(i)),
     taxCents: scan.taxCents,
     serviceCents: scan.serviceCents,
@@ -30,28 +30,39 @@ function toReceipt(scan: ScanResult, imageHash: string | null): Receipt {
   });
 }
 
+class Cancelled extends Error {}
+
 /** Reads images one at a time and saves each receipt as soon as it is read. Stops if the trip is deleted. */
 export async function scanFiles(tripId: string, files: File[], opts: {
   reader: ReceiptReader;
   onProgress(p: Progress): void;
   onAdded(receiptId: string): void;
   confirmDuplicate(name: string): Promise<boolean>;
+  signal?: AbortSignal;
 }): Promise<{ addedIds: string[]; failed: Failure[] }> {
   const addedIds: string[] = [];
   const failed: Failure[] = [];
+  // Reading may hang for good, for example when a phone runs out of memory, so every wait can be cut short.
+  const cancelled = new Promise<never>((_, reject) => {
+    opts.signal?.addEventListener('abort', () => reject(new Cancelled()), { once: true });
+  });
+  cancelled.catch(() => {});
+  const orCancel = <T>(work: Promise<T>) => Promise.race([work, cancelled]);
 
   for (const [index, file] of files.entries()) {
+    if (opts.signal?.aborted) break;
     const progress = (fraction: number) => opts.onProgress({ index, count: files.length, fraction });
     progress(0);
     const trip = await getTrip(tripId);
     if (!trip) break;
     const hash = await hashFile(file);
-    if (hash && trip.receipts.some((r) => r.imageHash === hash) && !(await opts.confirmDuplicate(file.name))) continue;
 
     let scan: ScanResult;
     try {
-      scan = await opts.reader.read(file, progress);
+      if (hash && trip.receipts.some((r) => r.imageHash === hash) && !(await orCancel(opts.confirmDuplicate(file.name)))) continue;
+      scan = await orCancel(opts.reader.read(file, progress));
     } catch (e) {
+      if (e instanceof Cancelled) break;
       if (e instanceof ReaderUnavailableError) {
         failed.push(...files.slice(index).map((f): Failure => ({ file: f, reason: 'unavailable' })));
         break;

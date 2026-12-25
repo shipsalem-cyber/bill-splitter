@@ -88,3 +88,56 @@ test('asks before adding the same image again', async () => {
   await waitFor(() => expect(screen.queryByRole('progressbar')).toBeNull());
   expect((await getTrip('trip'))!.receipts).toHaveLength(1);
 });
+
+test('a stuck reading can be cancelled, and typing stays available meanwhile', async () => {
+  const user = userEvent.setup();
+  read.mockImplementation(() => new Promise(() => {}));
+  await choose(file('a'));
+  await screen.findByRole('progressbar');
+  expect(screen.getByRole('button', { name: 'Type it in' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Stop reading' }));
+  read.mockResolvedValue(tea);
+  await choose(file('b'));
+  expect(await screen.findByLabelText('Item 1 name')).toHaveValue('Tea');
+});
+
+test('deleting a trip during the duplicate question does not block scanning elsewhere', async () => {
+  const user = userEvent.setup();
+  await putTrip(trip({ id: 'other', name: 'City', receipts: [] }));
+  await choose(file('a'), file('a'));
+  await screen.findByRole('button', { name: 'Skip it' });
+  await user.click(screen.getByText('People and settings'));
+  await user.click(screen.getByRole('button', { name: 'Delete trip' }));
+  await user.click(screen.getByRole('button', { name: 'Delete' }));
+  await screen.findByRole('heading', { name: 'Trips' });
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:photo');
+  act(() => { window.location.hash = '#/trip/other'; });
+  await screen.findByRole('heading', { name: 'City' });
+  await choose(file('b'));
+  expect(await screen.findByLabelText('Item 1 name')).toHaveValue('Tea');
+});
+
+test('a reading left behind in another trip can be stopped from here', async () => {
+  const user = userEvent.setup();
+  await putTrip(trip({ id: 'other', name: 'City', receipts: [] }));
+  read.mockImplementationOnce(() => new Promise(() => {}));
+  await choose(file('a'));
+  await screen.findByRole('progressbar');
+  act(() => { window.location.hash = '#/trip/other'; });
+  await screen.findByRole('heading', { name: 'City' });
+  await choose(file('b'));
+  await user.click(await screen.findByRole('button', { name: 'Stop reading' }));
+  await choose(file('b'));
+  expect(await screen.findByLabelText('Item 1 name')).toHaveValue('Tea');
+});
+
+test('a scan with no readable total asks before going on', async () => {
+  const user = userEvent.setup();
+  read.mockResolvedValue({ ...tea, printedTotalCents: null });
+  await choose(file('a'));
+  expect(await screen.findByText("The total couldn't be read. Enter it to check the items.")).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  expect(await screen.findByRole('group', { name: 'No total to check against' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Continue anyway' }));
+  expect(await screen.findByRole('heading', { name: 'Who had what' })).toBeVisible();
+});

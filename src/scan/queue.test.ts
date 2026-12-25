@@ -98,3 +98,13 @@ test('hashing gives up quietly where the browser does not allow it', async () =>
   expect(await hashFile(file('a'))).toBeNull();
   vi.unstubAllGlobals();
 });
+
+test('cancelling stops a reading that never finishes, and keeps what was added', async () => {
+  const stop = new AbortController();
+  const { reader, order } = fakeReader({ b: () => { setTimeout(() => stop.abort(), 5); return new Promise(() => {}); } });
+  const done = await scanFiles('trip', [file('a'), file('b'), file('c')], { ...opts(reader), signal: stop.signal });
+  expect(done.addedIds).toHaveLength(1);
+  expect(done.failed).toEqual([]);
+  expect(order).toEqual(['a', 'b']);
+  expect(await receipts()).toHaveLength(1);
+});

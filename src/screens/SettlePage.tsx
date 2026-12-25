@@ -33,7 +33,7 @@ function Result({ trip, settlement: s }: { trip: Trip; settlement: Settlement })
 
   return (
     <Page title="Settle up" subtitle={`${trip.name}, ${formatMoney(s.total, trip.currency)} in total`} back={{ href: paths.trip(trip.id), label: `Back to ${trip.name}` }}>
-      {s.payments.length === 0 && <p>Everyone is settled up</p>}
+      {s.payments.length === 0 && <p>{s.unfinishedIds.length === trip.receipts.length ? 'Nothing to settle yet' : 'Everyone is settled up'}</p>}
       {s.payments.length > 0 && (
         <ul className="rows" aria-label="Payments">
           {s.payments.map((p) => (

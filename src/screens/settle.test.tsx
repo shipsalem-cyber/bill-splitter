@@ -91,3 +91,10 @@ test.each([['Replace', 1, 'Beach weekend'], ['Keep both', 2, 'Edited']])('a back
   await waitFor(async () => expect(await listTrips()).toHaveLength(count));
   await waitFor(async () => expect((await getTrip('trip'))!.name).toBe(original));
 });
+
+test('does not claim everyone is settled when no receipt is finished', async () => {
+  await putTrip(trip({ receipts: [receipt({ name: 'Beach cafe' })] }));
+  open('#/trip/trip/settle');
+  expect(await screen.findByText('Nothing to settle yet')).toBeVisible();
+  expect(screen.queryByText('Everyone is settled up')).toBeNull();
+});

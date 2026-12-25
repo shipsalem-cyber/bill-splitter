@@ -102,3 +102,33 @@ test('a price misread with one decimal is kept as an unclear line, not dropped o
     { name: 'Tea', cents: 200, quantity: 1, doubtful: false },
   ]);
 });
+
+test.each(['TOTAL INC GST 40.00', 'TOTAL INC. VAT 40.00', 'Total (inc. GST) 40.00', 'Total with tax 40.00', 'Total w/ tax 40.00', 'Tax invoice total 40.00', 'Total inc service 40.00', 'T0TAL 40.00', 'TOTAL incl. 10% VAT 40.00', 'GRAND TOTAL 40.00'])('%s is the total', (line) => {
+  expect(parse(line)).toEqual({ items: [], taxCents: 0, serviceCents: 0, discountCents: 0, printedTotalCents: 4000 });
+});
+
+test('totals of a part are not the receipt total', () => {
+  expect(parse('Total VAT 20% 3.00', 'Service charge total 2.00', 'Total discount 1.00')).toEqual({ items: [], taxCents: 300, serviceCents: 200, discountCents: 100, printedTotalCents: null });
+  expect(parse('TOTAL 40.00', 'Total excl. VAT 36.00', 'Total before tax 36.00', 'Taxable total 36.00', 'Total savings 5.00')).toEqual({ items: [], taxCents: 0, serviceCents: 0, discountCents: 0, printedTotalCents: 4000 });
+});
+
+test('food named tips is an item, and suggested tips are ignored', () => {
+  expect(parse('Beef tips 14.00', 'Suggested tip 18% 7.20')).toMatchObject({ items: [{ name: 'Beef tips', cents: 1400 }], serviceCents: 0 });
+  expect(parse('Tip 5.00').serviceCents).toBe(500);
+  expect(parse('18% Gratuity 5.00').serviceCents).toBe(500);
+});
+
+test.each(['Pizza 18,00 €', 'Pizza 18.00€', 'Pizza 18.00 EUR', 'Pizza 18.00 kr', 'Pizza RM18.00', 'Pizza RM 18.00', 'Pizza R$18,00', 'Pizza €18.00', 'Pizza AU$ 18.00', 'Pizza SGD 18.00', 'Pizza 18,00 € A'])('%s has a price', (line) => {
+  expect(parse(line).items).toEqual([{ name: 'Pizza', cents: 1800, quantity: 1, doubtful: false }]);
+});
+
+test('short words before a price stay in the name, and a minus works beside a currency sign', () => {
+  expect(names(parse('Burger XL 14.00', 'VAT burger 2.00'))).toContain('Burger XL');
+  expect(parse('VAT 3.00').taxCents).toBe(300);
+  expect(parse('Promo -€2.00', 'Promo €-1.00', 'Promo 1.00- €').discountCents).toBe(400);
+});
+
+test('tax inside a total is still tax', () => {
+  expect(parse('TOTAL 40.00', 'Total includes GST of 3.64')).toMatchObject({ taxCents: 364, printedTotalCents: 4000 });
+  expect(parse('TOTAL 40.00', 'GST included in total 3.64')).toMatchObject({ taxCents: 364, printedTotalCents: 4000 });
+});

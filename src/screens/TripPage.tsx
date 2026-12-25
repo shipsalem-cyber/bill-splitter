@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { formatMoney } from '../money';
 import { newItem, newReceipt, receiptProblems, receiptTotal } from '../receipt';
 import { go, paths } from '../route';
+import { dropPhoto } from '../scan/photos';
+import { cancelScan } from '../scan/session';
 import { addPerson, canRemovePerson, deleteTrip } from '../storage';
 import type { Receipt, Trip } from '../types';
 import { ConfirmButton, Icon, Notice, Page, TextField, formatDate, today } from '../ui';
@@ -113,7 +115,12 @@ function Settings({ trip, change }: { trip: Trip; change: TripState['change'] })
         <button>Add person</button>
       </form>
       <SaveBackup trip={trip} />
-      <ConfirmButton label="Delete trip" question="Delete this trip and its receipts?" onConfirm={async () => { await deleteTrip(trip.id); go(paths.trips); }} />
+      <ConfirmButton label="Delete trip" question="Delete this trip and its receipts?" onConfirm={async () => {
+        await deleteTrip(trip.id);
+        cancelScan(trip.id);
+        trip.receipts.forEach((r) => dropPhoto(r.id));
+        go(paths.trips);
+      }} />
     </details>
   );
 }

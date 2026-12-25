@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { receiptProblems } from '../receipt';
 import { paths } from '../route';
 import { dropPhoto, photoUrl } from '../scan/photos';
-import type { Receipt, Trip } from '../types';
+import type { Person, Receipt, Trip } from '../types';
 import { useTrip } from '../useTrip';
 import { CheckItems } from './receipt/CheckItems';
 import { TipAndPayer } from './receipt/TipAndPayer';
@@ -46,11 +46,16 @@ export function ReceiptPage({ tripId, receiptId }: { tripId: string; receiptId: 
     );
   }
 
+  /** Another tab may have removed someone since this screen was drawn. */
+  const onTrip = (r: Receipt, people: Person[]): Receipt => {
+    const here = (id: string) => people.some((p) => p.id === id);
+    return { ...r, payerId: r.payerId && here(r.payerId) ? r.payerId : null, items: r.items.map((i) => ({ ...i, personIds: i.personIds.filter(here) })) };
+  };
   const update: StepProps['update'] = async (fn) => {
     let result: Receipt | null = null;
     const ok = await change((t) => ({
       ...t,
-      receipts: t.receipts.map((r) => (r.id === receiptId ? (result = fn(r)) : r)),
+      receipts: t.receipts.map((r) => (r.id === receiptId ? (result = onTrip(fn(r), t.people)) : r)),
     }));
     return ok ? result : null;
   };

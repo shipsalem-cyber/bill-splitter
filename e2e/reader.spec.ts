@@ -54,3 +54,9 @@ test('reads names and prices far apart, with a shadow across the paper', async (
   expect(items.filter((i) => !i.doubtful).length).toBeGreaterThanOrEqual(3);
   expect(result.printedTotalCents).toBe(6895);
 });
+
+test('says so when only the language file cannot be downloaded', async ({ page }) => {
+  await page.context().route('**/eng.traineddata.gz', (r) => r.abort());
+  await page.goto(DEV);
+  expect(await read(page, await receiptImage(page, DINNER))).toEqual({ error: 'ReaderUnavailableError' });
+});

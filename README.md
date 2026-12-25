@@ -21,7 +21,8 @@ npm run e2e        # whole app in Chrome, including offline (needs Google Chrome
 ## Publish it
 
 `npm run build` creates `dist/`, a plain folder that any static host can serve over HTTPS.
-The camera works without HTTPS, but installing the app and using it offline need it.
+HTTPS is required: over plain HTTP, browsers only allow what the app needs on `localhost`,
+so opening the dev server from a phone will not work.
 
 ## Good to know
 
