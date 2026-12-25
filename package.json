@@ -4,11 +4,13 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "dev": "npm run ocr && vite",
+    "build": "npm run ocr && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "ocr": "node scripts/copy-ocr.mjs",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "idb": "^8.0.4",
