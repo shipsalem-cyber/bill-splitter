@@ -5,6 +5,7 @@ import { go, paths } from '../route';
 import { addPerson, canRemovePerson, deleteTrip } from '../storage';
 import type { Receipt, Trip } from '../types';
 import { ConfirmButton, Icon, Notice, Page, TextField, formatDate, today } from '../ui';
+import { SaveBackup } from './BackupControls';
 import { useTrip, type TripState } from '../useTrip';
 
 const toTrips = { href: paths.trips, label: 'Back to trips' };
@@ -110,6 +111,7 @@ function Settings({ trip, change }: { trip: Trip; change: TripState['change'] })
         <TextField key={trip.people.length} label="New person" value={name} onChange={setName} />
         <button>Add person</button>
       </form>
+      <SaveBackup trip={trip} />
       <ConfirmButton label="Delete trip" question="Delete this trip and its receipts?" onConfirm={async () => { await deleteTrip(trip.id); go(paths.trips); }} />
     </details>
   );

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { paths } from '../route';
 import { listTrips } from '../storage';
 import type { Trip } from '../types';
+import { RestoreBackup } from './BackupControls';
 import { Notice, Page } from '../ui';
 
 export function TripList() {
@@ -24,7 +25,10 @@ export function TripList() {
           </li>
         ))}
       </ul>
-      <footer><a className="button primary" href={paths.newTrip}>New trip</a></footer>
+      <footer>
+        <RestoreBackup onRestored={load} />
+        <a className="button primary" href={paths.newTrip}>New trip</a>
+      </footer>
     </Page>
   );
 }
