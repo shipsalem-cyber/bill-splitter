@@ -66,3 +66,15 @@ details[open] > summary::before { rotate: 90deg; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { min-height: 44px; padding: 4px 14px; border-radius: 22px; font-size: 14px; overflow-wrap: anywhere; }
 .chip[aria-pressed='true'] { background: var(--accent-bg); color: var(--accent); border-color: var(--accent); font-weight: 600; }
+
+.name-date { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 9.5rem); gap: 8px; }
+.items > li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.items > li.doubtful { margin: 0 -8px; padding: 6px 8px; border-radius: 10px; }
+.doubtful small { color: inherit; }
+.item { display: grid; grid-template-columns: minmax(0, 1fr) 6.5rem 44px; gap: 6px; align-items: start; }
+.link { min-height: 44px; padding: 0; border: 0; color: var(--accent); font-size: 14px; }
+.amounts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; }
+.check input { width: 20px; min-height: 20px; flex: none; }
+.people > li { display: grid; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.chips .money { flex-basis: 100%; }

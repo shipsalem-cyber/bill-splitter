@@ -1,5 +1,5 @@
 import {
-  inferTaxIncluded, itemsTotal, receiptDifference, receiptProblems, receiptTotal, separateItem, splitReceipt,
+  changeAmounts, inferTaxIncluded, itemsTotal, receiptDifference, receiptProblems, receiptTotal, separateItem, splitReceipt,
 } from './receipt';
 import { PEOPLE, dinner, item, randomPeople, randomReceipt, receipt, seeded } from './test-helpers';
 
@@ -74,4 +74,16 @@ test('5,000 random receipts add up to the cent', () => {
       (rec.tip.kind === 'amount' ? rec.tip.cents : rec.tip.kind === 'percent' ? Math.round((itemsTotal(rec) * rec.tip.percent) / 100) : 0);
     if (shares.reduce((a, b) => a + b, 0) !== total || shares.some((s) => s < 0)) throw new Error(`case ${i}: ${JSON.stringify(rec)}`);
   }
+});
+
+test('changing amounts re-checks the total and the tax', () => {
+  const r = receipt({ items: [item('a', 4000, ['ali'])], taxCents: 500, printedTotalCents: 5000, mismatchAccepted: true });
+  const fixed = changeAmounts(r, { printedTotalCents: 4000 });
+  expect(fixed.taxIncluded).toBe(true);
+  expect(fixed.mismatchAccepted).toBe(false);
+});
+
+test('a tax choice made by hand is kept', () => {
+  const r = receipt({ items: [item('a', 4000, ['ali'])], taxCents: 500, printedTotalCents: 4000, taxIncluded: false, taxIncludedByHand: true });
+  expect(changeAmounts(r, { discountCents: 0 }).taxIncluded).toBe(false);
 });

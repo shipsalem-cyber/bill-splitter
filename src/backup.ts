@@ -63,7 +63,7 @@ export function readBackup(text: string): Trip {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(string(r.date))) fail();
     return {
       id: string(r.id), name: string(r.name), date: string(r.date), items: unique(list(r.items).map(item)),
-      taxCents: count(r.taxCents), taxIncluded: bool(r.taxIncluded), serviceCents: count(r.serviceCents), discountCents: count(r.discountCents),
+      taxCents: count(r.taxCents), taxIncluded: bool(r.taxIncluded), taxIncludedByHand: bool(r.taxIncludedByHand), serviceCents: count(r.serviceCents), discountCents: count(r.discountCents),
       printedTotalCents: orNull(count)(r.printedTotalCents), mismatchAccepted: bool(r.mismatchAccepted), tip: tip(r.tip),
       payerId: orNull(person)(r.payerId), imageHash: orNull(string)(r.imageHash),
     };

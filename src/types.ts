@@ -27,6 +27,8 @@ export interface Receipt {
   items: Item[];
   taxCents: Cents;
   taxIncluded: boolean;
+  /** The user chose taxIncluded, so it is no longer worked out from the totals. */
+  taxIncludedByHand: boolean;
   serviceCents: Cents;
   discountCents: Cents;
   printedTotalCents: Cents | null;

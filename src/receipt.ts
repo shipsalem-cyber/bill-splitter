@@ -3,7 +3,7 @@ import type { Cents, Item, Person, Receipt } from './types';
 
 export function newReceipt(date: string): Receipt {
   return {
-    id: crypto.randomUUID(), name: '', date, items: [], taxCents: 0, taxIncluded: false, serviceCents: 0,
+    id: crypto.randomUUID(), name: '', date, items: [], taxCents: 0, taxIncluded: false, taxIncludedByHand: false, serviceCents: 0,
     discountCents: 0, printedTotalCents: null, mismatchAccepted: false, tip: { kind: 'none' }, payerId: null, imageHash: null,
   };
 }
@@ -34,6 +34,12 @@ export function inferTaxIncluded(r: Receipt): boolean {
   return r.taxCents > 0 && itemsTotal(r) + r.serviceCents - r.discountCents === r.printedTotalCents;
 }
 
+/** Applies a change to any amount, then checks again whether tax is included and the total matches. */
+export function changeAmounts(r: Receipt, patch: Partial<Receipt>): Receipt {
+  const next = { ...r, ...patch, mismatchAccepted: false };
+  return next.taxIncludedByHand ? next : { ...next, taxIncluded: inferTaxIncluded(next) };
+}
+
 /** Turns "2 Burger 28.00" into two burgers at 14.00. */
 export function separateItem(item: Item): Item[] {
   const count = Math.max(1, item.quantity);
@@ -42,6 +48,10 @@ export function separateItem(item: Item): Item[] {
   return Array.from({ length: count }, (_, i) => ({
     ...item, id: crypto.randomUUID(), name, quantity: 1, cents: prices && prices[i],
   }));
+}
+
+export function newItem(over: Partial<Item> = {}): Item {
+  return { id: crypto.randomUUID(), name: '', cents: null, quantity: 1, personIds: [], doubtful: false, ...over };
 }
 
 export type Problem = 'no-items' | 'missing-price' | 'unassigned' | 'discount-too-large' | 'mismatch' | 'no-payer';
