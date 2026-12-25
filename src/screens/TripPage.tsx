@@ -5,6 +5,7 @@ import { go, paths } from '../route';
 import { addPerson, canRemovePerson, deleteTrip } from '../storage';
 import type { Receipt, Trip } from '../types';
 import { ConfirmButton, Icon, Notice, Page, TextField, formatDate, today } from '../ui';
+import { AddReceipt } from './AddReceipt';
 import { SaveBackup } from './BackupControls';
 import { useTrip, type TripState } from '../useTrip';
 
@@ -40,13 +41,13 @@ export function TripPage({ tripId }: { tripId: string }) {
       <p className="total"><span>Trip total</span><strong>{formatMoney(total, trip.currency)}</strong></p>
       <Settings trip={trip} change={state.change} />
       <footer>
-        <button
+        <AddReceipt tripId={trip.id} onAdded={state.reload}><button
           type="button"
           onClick={async () => {
             const r = { ...newReceipt(today()), items: [newItem()] };
             if (await state.change((t) => ({ ...t, receipts: [...t.receipts, r] }))) go(paths.receipt(trip.id, r.id));
           }}
-        ><Icon name="edit" />Type it in</button>
+        ><Icon name="edit" />Type it in</button></AddReceipt>
         <a className="button primary" href={paths.settle(trip.id)}>Settle up</a>
       </footer>
     </Page>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { receiptProblems } from '../receipt';
 import { paths } from '../route';
+import { dropPhoto, photoUrl } from '../scan/photos';
 import type { Receipt, Trip } from '../types';
 import { useTrip } from '../useTrip';
 import { CheckItems } from './receipt/CheckItems';
@@ -60,8 +61,13 @@ export function ReceiptPage({ tripId, receiptId }: { tripId: string; receiptId: 
   return (
     <CheckItems
       {...props}
-      onDelete={() => change((t) => ({ ...t, receipts: t.receipts.filter((r) => r.id !== receiptId) }))}
-      onConfirmed={() => setStep('people')}
+      photoUrl={photoUrl(receiptId) ?? undefined}
+      onDelete={async () => {
+        const ok = await change((t) => ({ ...t, receipts: t.receipts.filter((r) => r.id !== receiptId) }));
+        if (ok) dropPhoto(receiptId);
+        return ok;
+      }}
+      onConfirmed={() => { dropPhoto(receiptId); setStep('people'); }}
     />
   );
 }

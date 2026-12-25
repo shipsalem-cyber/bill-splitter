@@ -12,6 +12,15 @@ function differenceText(cents: Cents): string {
   return `Items are ${formatMoney(Math.abs(cents))} ${cents > 0 ? 'short of' : 'over'} the total`;
 }
 
+function Photo({ url }: { url: string }) {
+  const [zoomed, setZoomed] = useState(false);
+  return (
+    <button type="button" className={zoomed ? 'photo zoomed' : 'photo'} aria-label={zoomed ? 'Shrink photo' : 'Zoom photo'} onClick={() => setZoomed(!zoomed)}>
+      <img src={url} alt="" />
+    </button>
+  );
+}
+
 export function CheckItems({ trip, receipt: r, update, error, photoUrl, onDelete, onConfirmed }: StepProps & {
   photoUrl?: string;
   onDelete(): Promise<boolean>;
@@ -55,6 +64,7 @@ export function CheckItems({ trip, receipt: r, update, error, photoUrl, onDelete
     <Page title="Check the items" subtitle={photoUrl ? 'Compare with the photo and fix any mistakes' : undefined} back={{ href: paths.trip(trip.id), label: `Back to ${trip.name}` }}>
       {error && <Notice>{error}</Notice>}
       <form ref={form} onSubmit={(e) => { e.preventDefault(); void next(); }}>
+        {photoUrl && <Photo url={photoUrl} />}
         <div className="name-date">
           <TextField label="Receipt name" placeholder="Dinner" value={r.name} onChange={(name) => void update((x) => ({ ...x, name }))} />
           <div className="field">

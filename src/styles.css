@@ -80,3 +80,11 @@ details[open] > summary::before { rotate: 90deg; }
 .chips .money { flex-basis: 100%; }
 .file-button:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .person { color: var(--text); font-size: 16px; padding: 6px 0; }
+
+.photo { display: block; width: 100%; height: 220px; padding: 0; overflow: hidden; background: var(--page); }
+.photo img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.photo.zoomed { height: 60dvh; overflow: auto; }
+.photo.zoomed img { width: 180%; height: auto; }
+.scanning { display: grid; gap: 8px; padding: 8px 0; }
+progress { width: 100%; height: 8px; accent-color: var(--accent); }
+.notice > * + * { margin-top: 8px; }
