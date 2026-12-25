@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { CURRENCIES } from '../currencies';
 import { go, paths } from '../route';
-import { createTrip } from '../storage';
+import { askToKeepData, createTrip } from '../storage';
+import { InstallHint } from './InstallHint';
 import { Icon, Page, TextField } from '../ui';
 
 export function NewTrip() {
@@ -14,6 +15,7 @@ export function NewTrip() {
     e.preventDefault();
     try {
       const trip = await createTrip({ name, currency, people: people.filter((p) => p.trim()) });
+      void askToKeepData();
       go(paths.trip(trip.id));
     } catch (err) {
       setError((err as Error).message);
@@ -22,6 +24,7 @@ export function NewTrip() {
 
   return (
     <Page title="New trip" back={{ href: paths.trips, label: 'Back to trips' }}>
+      <InstallHint />
       <form onSubmit={submit}>
         <TextField label="Trip name" value={name} onChange={setName} placeholder="Beach weekend" />
         <div className="field">
