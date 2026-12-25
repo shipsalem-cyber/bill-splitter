@@ -17,6 +17,13 @@ async function newTrip(page: Page) {
 const png = (name: string, buffer: Buffer) => ({ name, mimeType: 'image/png', buffer });
 const noSidewaysScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+/** Every control stays inside the page's own padding. */
+const nothingSticksOut = async (page: Page) =>
+  expect(await page.evaluate(() => {
+    const main = document.querySelector('main')!.getBoundingClientRect();
+    return [...document.querySelectorAll('main input:not(.sr-only), main button:not(.back), main .button')]
+      .filter((e) => e.getBoundingClientRect().right > main.right - 15.5).map((e) => e.outerHTML.slice(0, 80));
+  })).toEqual([]);
 
 test('from a saved photo to who pays whom', async ({ page }, info) => {
   const errors: string[] = [];
@@ -27,6 +34,7 @@ test('from a saved photo to who pays whom', async ({ page }, info) => {
     for (const width of [320, 375, 1280]) {
       await page.setViewportSize({ width, height: 812 });
       await noSidewaysScroll(page);
+      await nothingSticksOut(page);
     }
     await page.setViewportSize({ width: 375, height: 812 });
     await page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true });

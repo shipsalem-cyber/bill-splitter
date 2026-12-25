@@ -1,6 +1,6 @@
 import type { Worker } from 'tesseract.js';
 import { prepareImage } from './image';
-import { parseReceiptLines, type OcrLine, type ScanResult } from './parse';
+import { addsUp, betterScan, parseReceiptLines, type OcrLine, type ScanResult } from './parse';
 
 export { NotAnImageError } from './image';
 export class NoTextError extends Error {}
@@ -10,6 +10,13 @@ export class ReaderUnavailableError extends Error {}
 export interface ReceiptReader {
   read(file: Blob, onProgress: (fraction: number) => void): Promise<ScanResult>;
   close(): Promise<void>;
+}
+
+async function recognize(worker: Worker, canvas: HTMLCanvasElement): Promise<ScanResult> {
+  const { data } = await worker.recognize(canvas, {}, { blocks: true });
+  canvas.width = canvas.height = 0; // frees the memory now, which matters on phones
+  const lines: OcrLine[] = (data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines.map((l) => ({ text: l.text, confidence: l.confidence }))));
+  return parseReceiptLines(lines);
 }
 
 /** Reads receipts on this device with Tesseract. All its files come from our own site. */
@@ -29,7 +36,8 @@ export function createDeviceReader(): ReceiptReader {
       logger: (m) => { if (m.status === 'recognizing text') report(m.progress); },
       errorHandler: () => {},
     });
-    await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_COLUMN });
+    // Keeps a name and its price on one line even with a wide gap between them.
+    await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK });
     return worker;
   }
 
@@ -45,11 +53,12 @@ export function createDeviceReader(): ReceiptReader {
         starting = null;
         throw new ReaderUnavailableError();
       }
-      report = onProgress;
-      const { data } = await worker.recognize(canvas, {}, { blocks: true });
-      canvas.width = canvas.height = 0;
-      const lines: OcrLine[] = (data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines.map((l) => ({ text: l.text, confidence: l.confidence }))));
-      const result = parseReceiptLines(lines);
+      report = (p) => onProgress(p / 2);
+      let result = await recognize(worker, canvas);
+      if (!addsUp(result)) {
+        report = (p) => onProgress(0.5 + p / 2);
+        result = betterScan(result, await recognize(worker, await prepareImage(file, true)));
+      }
       if (result.items.length === 0 && result.printedTotalCents === null) throw new NoTextError();
       return result;
     },

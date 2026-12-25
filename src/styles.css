@@ -51,9 +51,9 @@ footer { margin-top: auto; padding-top: 12px; display: grid; gap: 8px; }
 .error { color: var(--danger); font-size: 14px; }
 .confirm { display: grid; gap: 8px; border: 1px solid var(--line-strong); border-radius: 10px; padding: 12px; }
 
-.field { display: grid; gap: 4px; min-width: 0; }
+.field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
 .field label { font-size: 14px; color: var(--muted); }
-input, select, textarea { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--card); color: var(--text); font: inherit; }
+input, select, textarea { width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--card); color: var(--text); font: inherit; }
 input[aria-invalid='true'] { border-color: var(--danger); }
 .money input { text-align: right; font-variant-numeric: tabular-nums; }
 .inline { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }

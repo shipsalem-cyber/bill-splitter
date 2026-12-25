@@ -1,4 +1,4 @@
-import { parseReceiptLines, type OcrLine } from './parse';
+import { addsUp, betterScan, parseReceiptLines, type OcrLine } from './parse';
 
 const parse = (...lines: (string | OcrLine)[]) => parseReceiptLines(lines.map((l) => (typeof l === 'string' ? { text: l, confidence: 95 } : l)));
 const names = (r: ReturnType<typeof parse>) => r.items.map((i) => i.name);
@@ -68,4 +68,37 @@ test('a dash before the price is not a minus sign', () => {
 
 test('dates with a label are not items', () => {
   expect(parse('Date 25.12.26').items).toEqual([]);
+});
+
+test('a slightly misread subtotal is still not an item', () => {
+  expect(parse('Subtota] 71.24', 'Sub-tota1 71.24').items).toEqual([]);
+});
+
+test('knows when a scan adds up to its total, with tax added or included', () => {
+  expect(addsUp(parse('Tea 2.00', 'Tax 0.50', 'TOTAL 2.50'))).toBe(true);
+  expect(addsUp(parse('Tea 2.00', 'Tax 0.50', 'TOTAL 2.00'))).toBe(true);
+  expect(addsUp(parse('Tea 2.00', 'Service 1.00', 'Promo -0.50', 'TOTAL 2.50'))).toBe(true);
+  expect(addsUp(parse('Tea 2.00', 'TOTAL 9.00'))).toBe(false);
+  expect(addsUp(parse('Tea 2.00'))).toBe(false);
+  expect(addsUp(parse('Tea 2.00', 'Coke 3.5O', 'TOTAL 2.00'))).toBe(false);
+  expect(addsUp(parse('TOTAL 0.00'))).toBe(false);
+});
+
+test('keeps the scan that adds up, or else the one with more clear lines', () => {
+  const right = parse('Tea 2.00', 'TOTAL 2.00');
+  const longer = parse('Tea 2.00', 'Cake 3.00', 'Soup 4.00', 'TOTAL 2.00');
+  expect(betterScan(longer, right)).toBe(right);
+  expect(betterScan(right, longer)).toBe(right);
+  const few = parse('Tea 2.00', 'Cake 3.O0', 'Soup 4.O0');
+  const more = parse('Tea 2.00', 'Cake 3.00');
+  expect(betterScan(few, more)).toBe(more);
+  expect(betterScan(few, parse())).toBe(few);
+});
+
+test('a price misread with one decimal is kept as an unclear line, not dropped or guessed', () => {
+  const { items } = parse('Caesar salad 1252.5', 'Tea 2.00', 'Tel 555 0199', '12 Sea Road');
+  expect(items).toEqual([
+    { name: 'Caesar salad', cents: null, quantity: 1, doubtful: true },
+    { name: 'Tea', cents: 200, quantity: 1, doubtful: false },
+  ]);
 });

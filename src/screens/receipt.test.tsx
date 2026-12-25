@@ -20,7 +20,7 @@ test('a dinner typed in by hand reaches the trip page', async () => {
   await user.type(screen.getByLabelText('Item 1 name'), 'Pizza');
   await user.type(screen.getByLabelText('Item 1 price'), '18');
   await user.click(button('Add item'));
-  await user.type(screen.getByLabelText('Item 2 name'), 'Burger');
+  await user.type(await screen.findByLabelText('Item 2 name'), 'Burger');
   await user.type(screen.getByLabelText('Item 2 price'), '14.00');
   await user.type(screen.getByLabelText('Tax'), '3');
   await user.click(button('Next'));
@@ -47,7 +47,7 @@ test('an unclear price is never saved as a number', async () => {
   await user.type(await screen.findByLabelText('Item 1 price'), '3.5O');
   expect(screen.getByText('Enter a price like 3.50')).toBeVisible();
   await user.click(button('Next'));
-  expect(screen.getByRole('alert')).toHaveTextContent('Fix the highlighted price first');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Fix the highlighted price first');
   expect((await saved()).items[0].cents).toBeNull();
 });
 
@@ -55,13 +55,13 @@ test('an unclear tax cannot be skipped', async () => {
   const { user } = await openReceipt(receipt({ id: 'r', items: [item('Coke', 350, [])] }));
   await user.type(await screen.findByLabelText('Tax'), 'abc');
   await user.click(button('Next'));
-  expect(screen.getByRole('alert')).toHaveTextContent('Fix the highlighted price first');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Fix the highlighted price first');
 });
 
 test('a missing price blocks the next step', async () => {
   const { user } = await openReceipt(receipt({ id: 'r', items: [item('Coke', null, [])] }));
   await user.click(await screen.findByRole('button', { name: 'Next' }));
-  expect(screen.getByRole('alert')).toHaveTextContent('Every item needs a price');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Every item needs a price');
 });
 
 test('warns about a difference from the receipt total and asks before going on', async () => {
@@ -81,7 +81,7 @@ test('says when the items are over the total', async () => {
 test('a discount larger than the items blocks the next step', async () => {
   const { user } = await openReceipt(receipt({ id: 'r', items: [item('Tea', 500, ['ali'])], discountCents: 600 }));
   await user.click(await screen.findByRole('button', { name: 'Next' }));
-  expect(screen.getByRole('alert')).toHaveTextContent('The discount is more than the items');
+  expect(await screen.findByRole('alert')).toHaveTextContent('The discount is more than the items');
 });
 
 test('Everyone shares an item, and every item needs someone', async () => {
@@ -90,7 +90,7 @@ test('Everyone shares an item, and every item needs someone', async () => {
   await user.click(await screen.findByRole('button', { name: 'Everyone, Pizza' }));
   await waitFor(async () => expect((await saved()).items[0].personIds).toEqual(['ali', 'sara', 'omar']));
   await user.click(button('Next'));
-  expect(screen.getByRole('alert')).toHaveTextContent('Choose who had: Tea');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Choose who had: Tea');
 });
 
 test('separates a line that covers two units', async () => {

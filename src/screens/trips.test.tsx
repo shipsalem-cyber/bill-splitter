@@ -29,7 +29,7 @@ test('explains what is wrong with a new trip', async () => {
   await user.type(screen.getByLabelText('Person 1'), 'Ali');
   await user.type(screen.getByLabelText('Person 2'), 'ali');
   await user.click(screen.getByRole('button', { name: 'Create trip' }));
-  expect(screen.getByRole('alert')).toHaveTextContent('Two people have the same name');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Two people have the same name');
 });
 
 test('lists trips', async () => {

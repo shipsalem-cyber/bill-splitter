@@ -41,3 +41,16 @@ test('says when the reader cannot be downloaded', async ({ page }) => {
   await page.goto(DEV);
   expect(await read(page, await receiptImage(page, DINNER))).toEqual({ error: 'ReaderUnavailableError' });
 });
+
+test('reads names and prices far apart, with a shadow across the paper', async ({ page }) => {
+  await page.goto(DEV);
+  const image = await receiptImage(page, ['HARBOUR KITCHEN', 'Tel 555 0199', 'Margherita pizza 18.50', '2 Cheeseburger 28.00', 'Caesar salad 12.25', 'Sparkling water 4.50', 'Subtotal 63.25', 'Tax 5.70', 'TOTAL 68.95'], { width: 1500, shadow: 0.6 });
+  const { result } = await read(page, image);
+  const right: Record<string, number> = { 'Margherita pizza': 1850, '2 Cheeseburger': 2800, 'Caesar salad': 1225, 'Sparkling water': 450 };
+  const items = result.items.filter((i: { name: string }) => i.name in right) as { name: string; cents: number | null; doubtful: boolean }[];
+  // Every line is kept. A price the reader is unsure of is flagged, never silently wrong.
+  expect(items.map((i) => i.name)).toEqual(Object.keys(right));
+  for (const i of items) if (!i.doubtful) expect([i.name, i.cents]).toEqual([i.name, right[i.name]]);
+  expect(items.filter((i) => !i.doubtful).length).toBeGreaterThanOrEqual(3);
+  expect(result.printedTotalCents).toBe(6895);
+});
