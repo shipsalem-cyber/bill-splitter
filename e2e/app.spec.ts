@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DINNER, receiptImage } from './receipt-image';
 
-const APP = 'http://localhost:5198';
+const APP = 'http://localhost:5198/bill-splitter/';
 
 async function newTrip(page: Page) {
   await page.goto(APP);

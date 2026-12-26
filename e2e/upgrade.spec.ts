@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 
-const APP = 'http://localhost:5198';
+const APP = 'http://localhost:5198/bill-splitter/';
 
 test('a trip saved by the first version opens with the same amounts', async ({ page }) => {
-  await page.goto(`${APP}/icon.svg`);
+  await page.goto(`${APP}icon.svg`);
   await page.evaluate(() => new Promise<void>((done, fail) => {
     const open = indexedDB.open('bill-splitter', 1);
     open.onupgradeneeded = () => open.result.createObjectStore('trips', { keyPath: 'id' });
@@ -22,7 +22,7 @@ test('a trip saved by the first version opens with the same amounts', async ({ p
       tx.oncomplete = () => { open.result.close(); done(); };
     };
   }));
-  await page.goto(`${APP}/#/trip/t/settle`);
+  await page.goto(`${APP}#/trip/t/settle`);
   await expect(page.getByRole('list', { name: 'Payments' })).toContainText('Ali pays Omar11.25');
   await expect(page.getByRole('list', { name: 'Payments' })).toContainText('Sara pays Omar11.25');
 });
