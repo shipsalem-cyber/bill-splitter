@@ -2,12 +2,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { paths } from '../route';
 import { listTrips } from '../storage';
 import type { Trip } from '../types';
+import { Icon, Notice, Page } from '../ui';
 import { RestoreBackup } from './BackupControls';
-import { Notice, Page } from '../ui';
+import { DeleteTrip } from './DeleteTrip';
 
 export function TripList() {
   const [trips, setTrips] = useState<Trip[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const load = useCallback(() => { listTrips().then(setTrips, () => setFailed(true)); }, []);
   useEffect(load, [load]);
 
@@ -18,10 +20,14 @@ export function TripList() {
       <ul className="rows">
         {trips?.map((t) => (
           <li key={t.id}>
-            <a className="row" href={paths.trip(t.id)}>
-              <span>{t.name}<small>{t.people.map((p) => p.name).join(', ')}</small></span>
-              <small>{t.receipts.length} {t.receipts.length === 1 ? 'receipt' : 'receipts'}</small>
-            </a>
+            <div className="row-with-action">
+              <a className="row" href={paths.trip(t.id)}>
+                <span>{t.name}<small>{t.people.map((p) => p.name).join(', ')}</small></span>
+                <small>{t.receipts.length} {t.receipts.length === 1 ? 'receipt' : 'receipts'}</small>
+              </a>
+              <button type="button" className="icon-button" aria-label={`Delete ${t.name}`} onClick={() => setDeleting(t.id)}><Icon name="trash" /></button>
+            </div>
+            {deleting === t.id && <DeleteTrip trip={t} onCancel={() => setDeleting(null)} onDeleted={() => { setDeleting(null); load(); }} />}
           </li>
         ))}
       </ul>

@@ -9,6 +9,7 @@ const ICONS = {
   edit: 'M4 20l1-4L16 5l3 3L8 19z',
   plus: 'M12 5v14M5 12h14',
   close: 'M6 6l12 12M18 6L6 18',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
   share: 'M12 15V4M8 8l4-4 4 4M5 13v7h14v-7',
 };
 
@@ -89,15 +90,19 @@ export function MoneyField({ label, hideLabel, cents, onChange, ...rest }: Field
 }
 
 /** A destructive action that asks once, in place. */
-export function ConfirmButton({ label, question, confirm = 'Delete', onConfirm }: { label: string; question: string; confirm?: string; onConfirm(): void }) {
+export function ConfirmButton({ label, question, onConfirm }: { label: string; question: string; onConfirm(): void }) {
   const [asking, setAsking] = useState(false);
   if (!asking) return <button type="button" className="danger" onClick={() => setAsking(true)}>{label}</button>;
+  return <ConfirmDelete question={question} onCancel={() => setAsking(false)} onConfirm={onConfirm} />;
+}
+
+export function ConfirmDelete({ question, onCancel, onConfirm }: { question: string; onCancel(): void; onConfirm(): void }) {
   return (
     <div role="group" aria-label={question} className="confirm">
       <p>{question}</p>
       <div className="two">
-        <button type="button" autoFocus onClick={() => setAsking(false)}>Cancel</button>
-        <button type="button" className="danger" onClick={onConfirm}>{confirm}</button>
+        <button type="button" autoFocus onClick={onCancel}>Cancel</button>
+        <button type="button" className="danger" onClick={onConfirm}>Delete</button>
       </div>
     </div>
   );

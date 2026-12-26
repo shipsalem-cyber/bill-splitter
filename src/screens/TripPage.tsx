@@ -2,12 +2,12 @@ import { useState } from 'react';
 import { formatMoney } from '../money';
 import { newReceipt, receiptProblems } from '../receipt';
 import { go, paths } from '../route';
-import { cancelScan } from '../scan/session';
-import { addPerson, canRemovePerson, deleteTrip } from '../storage';
+import { addPerson, canRemovePerson } from '../storage';
 import type { Receipt, Trip } from '../types';
-import { ConfirmButton, Icon, Notice, Page, TextField, formatDate, today } from '../ui';
+import { Icon, Notice, Page, TextField, formatDate, today } from '../ui';
 import { AddReceipt } from './AddReceipt';
 import { SaveBackup } from './BackupControls';
+import { DeleteTrip } from './DeleteTrip';
 import { useTrip, type TripState } from '../useTrip';
 
 const toTrips = { href: paths.trips, label: 'Back to trips' };
@@ -72,6 +72,7 @@ function ReceiptRow({ trip, receipt: r }: { trip: Trip; receipt: Receipt }) {
 function Settings({ trip, change }: { trip: Trip; change: TripState['change'] }) {
   const [message, setMessage] = useState<string | null>(null);
   const [name, setName] = useState('');
+  const [deleting, setDeleting] = useState(false);
 
   const onReceipt = (person: string) => `${person} is on a receipt. Take them off it first.`;
 
@@ -114,11 +115,9 @@ function Settings({ trip, change }: { trip: Trip; change: TripState['change'] })
         <button>Add person</button>
       </form>
       <SaveBackup trip={trip} />
-      <ConfirmButton label="Delete trip" question="Delete this trip and its receipts?" onConfirm={async () => {
-        await deleteTrip(trip.id);
-        cancelScan(trip.id);
-        go(paths.trips);
-      }} />
+      {deleting
+        ? <DeleteTrip trip={trip} onCancel={() => setDeleting(false)} onDeleted={() => go(paths.trips)} />
+        : <button type="button" className="danger" onClick={() => setDeleting(true)}>Delete trip</button>}
     </details>
   );
 }

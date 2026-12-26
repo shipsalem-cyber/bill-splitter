@@ -42,6 +42,11 @@ footer { margin-top: auto; padding-top: 12px; display: grid; gap: 8px; }
 .rows { list-style: none; margin: 0; padding: 0; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 8px 0; border-bottom: 1px solid var(--line); color: inherit; text-decoration: none; }
 .row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.row-with-action { display: grid; grid-template-columns: minmax(0, 1fr) auto; border-bottom: 1px solid var(--line); }
+.row-with-action > .row { border: 0; }
+.row > small { white-space: nowrap; }
+.row-with-action > .icon-button { color: var(--muted); margin-right: -12px; align-self: center; }
+.row-with-action + .confirm { margin: 8px 0; }
 .amount, .total strong { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
 .total { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .total strong { font-size: 20px; }
