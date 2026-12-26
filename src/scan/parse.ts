@@ -19,11 +19,13 @@ export interface ScanResult {
   namesLost?: boolean;
   /** Set when no line was clearly the final total, so tax or service may be missing from it */
   maybeSubtotal?: boolean;
+  /** Set when the total had no readable label and was recognized only because it equals the items */
+  unlabelled?: boolean;
 }
 
 /** True when every line has a name and a price, and together they match the printed total. */
 export function addsUp(r: ScanResult): boolean {
-  if (r.namesLost || r.printedTotalCents === null || r.items.length === 0 || r.items.some((i) => i.cents === null)) return false;
+  if (r.namesLost || r.unlabelled || r.printedTotalCents === null || r.items.length === 0 || r.items.some((i) => i.cents === null)) return false;
   const beforeTax = r.items.reduce((sum, i) => sum + i.cents!, 0) + r.serviceCents - r.discountCents;
   return beforeTax === r.printedTotalCents || beforeTax + r.taxCents === r.printedTotalCents;
 }
@@ -44,10 +46,11 @@ const AFTER = String.raw`(?:\s?${SYMBOL}|\s?${CODE})?`;
 const DIGIT = String.raw`[\dOoIlSB]`;
 /**
  * A price at the end of a line, including misread ones such as "3.5O" or "125.0", with an optional
- * currency on either side. A tax letter may follow it.
+ * currency on either side. A tax letter may follow it, but not one that is
+ * also a unit, as in "1.25L".
  */
 const PRICE = new RegExp(
-  String.raw`(?:^|[\s.:])(?<minus>-?)${BEFORE}(?<minus2>-?)(?<amount>${DIGIT}(?:${DIGIT}|[.,])*[.,]\s?${DIGIT}{2}|\d[\d.,]*[.,]\d)(?<minus3>-?)${AFTER}(?:\s+[A-Z*]{1,2}|\*)?$`,
+  String.raw`(?:^|[\s.:])(?<minus>-?)${BEFORE}(?<minus2>-?)(?<amount>${DIGIT}(?:${DIGIT}|[.,])*[.,]\s?${DIGIT}{2}|\d[\d.,]*[.,]\d)(?<minus3>-?)${AFTER}(?:\s+[A-Z*]{1,2}|[*ABCENTVXZ])?$`,
   'u',
 );
 const DATE = /^\d{1,2}[.,]\d{1,2}[.,]\d{2}$/;
@@ -56,7 +59,7 @@ const DATE = /^\d{1,2}[.,]\d{1,2}[.,]\d{2}$/;
 type Kind = 'ignore' | 'total' | 'sum' | 'tax' | 'service' | 'discount' | 'item';
 /** Checked in order; the first match decides. Lines with the word "total" are handled first, by totalKind. */
 const RULES: [Kind, RegExp][] = [
-  ['ignore', /\bsub\s?-?tot|\b(cash|change|card|visa|mastercard|suggested|recommended)\b/i],
+  ['ignore', /\bsub\s?-?tot|\b(cash|change|card|visa|mastercard|wallet|true\s?money|prompt\s?pay|suggested|recommended)\b/i],
   ['tax', /\b(tax|vat|gst|hst|pst)(\b|\d)/i],
   ['service', /\b(service|gratuity)\b|^[\W\d]*tips?\b/i],
   ['discount', /\b(discount|promo|coupon)\b/i],
@@ -152,6 +155,15 @@ function parseLines(lines: OcrLine[]): ScanResult {
     if (found) {
       final = found.cents;
       result.items = result.items.filter((i) => i !== found.item);
+    }
+  }
+  const last = result.items.at(-1);
+  if (final === undefined && sum === null && last?.doubtful && last.cents) {
+    const above = result.items.slice(0, -1);
+    if (above.filter((i) => i.cents).length > 1 && above.reduce((total, i) => total + (i.cents ?? 0), 0) === last.cents) {
+      sum = last.cents;
+      result.items = above;
+      result.unlabelled = true;
     }
   }
   result.printedTotalCents = final === undefined ? sum : final;

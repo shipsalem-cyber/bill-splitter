@@ -157,3 +157,19 @@ test('says when the only total found may be a subtotal', () => {
   expect(parse('Tea 2.00', 'Net amount 2.00').maybeSubtotal).toBe(true);
   expect(parse('Tea 2.00', 'Net amount 2.00', 'Total 2.20').maybeSubtotal).toBeUndefined();
 });
+
+test('a size is not a price with a tax letter', () => {
+  expect(parse('Coke 1.25L').items).toEqual([]);
+});
+
+test('an unreadable last line that equals everything above it is the total, but needs checking', () => {
+  const cut = (text: string) => ({ text, confidence: 50 });
+  const r = parse('Tea 2.00', 'Cake 3.00', cut('ern A ANE 5.00'));
+  expect(r).toMatchObject({ printedTotalCents: 500, maybeSubtotal: true });
+  expect(r.items).toHaveLength(2);
+  expect(addsUp(r)).toBe(false);
+  // A clear line is an item, a different amount is not a total, and one item proves nothing
+  expect(parse('Tea 2.00', 'Cake 3.00', 'Pizza 5.00').printedTotalCents).toBeNull();
+  expect(parse('Tea 2.00', 'Cake 3.00', cut('ern A 5.10')).printedTotalCents).toBeNull();
+  expect(parse('Tea 2.00', cut('ern A 2.00')).printedTotalCents).toBeNull();
+});

@@ -90,3 +90,18 @@ test.each([
 test('an amount followed by a unit is a quantity, not a price', () => {
   expect(parse('ส้ม 1.00 ลูก')).toMatchObject(NOTHING);
 });
+
+test('a 7-Eleven receipt, with N after prices that have no VAT', () => {
+  const r = parse('24/01/68 | 11:54', '1 คาปูชิโน่เย็น 35.00', '1 ไข่ไก่สด 30.00N', '10 Delivery Servi @0.00 0.00N', 'ยอดสุทธิ 12 ชิ้น 65.00');
+  expect(r.items.map((i) => i.cents)).toEqual([3500, 3000, 0]);
+  expect(r.printedTotalCents).toBe(6500);
+  expect(addsUp(r)).toBe(true);
+});
+
+test.each(['ยอดสูทธิ 1 ชั้น 45.00', 'รวมทั้งสี้น 45.00'])('a vowel misread as its look-alike still gives the total: %s', (line) => {
+  expect(parse(line)).toMatchObject({ items: [], printedTotalCents: 4500 });
+});
+
+test.each(['ทรูวอลเล็ท7App 45.00', 'ทรวอลเล็ท7๒0 45.00', 'TrueMoney 45.00', 'True Wallet 45.00', 'PromptPay 45.00'])('%s is a payment, not an item', (line) => {
+  expect(parse(line)).toEqual(NOTHING);
+});

@@ -23,12 +23,13 @@ export function tidyThaiPrice(text: string): string {
 
 /**
  * Tone marks are the part most often misread, so words are compared without them, or spaces and signs.
+ * Short and long vowels look alike too (สุทธิ, สูทธิ), so they count as the same.
  * "บริสุทธิ์" (pure) is taken out because it contains the word for a net total.
  */
 /** Printed forms have a notes column beside the totals, and its heading is read as part of the same line. */
 const NOTES = /^\s*หมายเหตุ\s+(?=\S)/;
 
-const plain = (text: string) => text.replace(/[\u0E47-\u0E4E]/g, '').replace(/[^\p{L}\p{M}]/gu, '').replace(/บริสุทธิ/g, '').toLowerCase();
+const plain = (text: string) => text.replace(/[\u0E47-\u0E4E]/g, '').replace(/[^\p{L}\p{M}]/gu, '').replace(/\u0E39/g, '\u0E38').replace(/[\u0E35-\u0E37]/g, '\u0E34').replace(/บริสุทธิ/g, '').toLowerCase();
 
 const w = (...words: string[]) => words.map(plain).join('|');
 const TAX = w('ภาษี', 'vat');
@@ -37,7 +38,7 @@ const FINAL = `${w('สุทธิ')}|ทั\\p{L}?สิน`;
 /** Checked in order; the first match decides. */
 const RULES: [ThaiKind, RegExp][] = [
   ['ignore', new RegExp(w('ก่อนภาษี', 'ก่อนvat', 'ก่อนหัก', 'ก่อนลด', 'ก่อนส่วนลด', 'ไม่รวม', 'มูลค่าสินค้า', 'ยกเว้นภาษี', 'หลังหัก', 'หลังส่วนลด', 'รวมย่อย', 'ยอดย่อย'))],
-  ['ignore', new RegExp(w('เงินสด', 'เงินทอน', 'บัตรเครดิต', 'บัตรเดบิต', 'รับเงิน', 'พร้อมเพย์', 'คะแนน', 'เวลา', 'วันที่') + `|^${plain('ทอน')}$`)],
+  ['ignore', new RegExp(w('เงินสด', 'เงินทอน', 'บัตรเครดิต', 'บัตรเดบิต', 'รับเงิน', 'พร้อมเพย์', 'วอลเล็ท', 'ทรูมันนี่', 'คะแนน', 'เวลา', 'วันที่') + `|^${plain('ทอน')}$`)],
   ['discount', new RegExp(w('ส่วนลด', 'คูปอง'))],
   ['service', new RegExp(w('ค่าบริการ', 'เซอร์วิส') + `|^${plain('ทิป')}`)],
   // "ภาษี" alone is the tax; after a word for the total it only says that tax is included.
