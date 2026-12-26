@@ -1,12 +1,9 @@
-import { changeAmounts, newItem, newReceipt } from '../receipt';
-import { getTrip, updateTrip } from '../storage';
-import type { Receipt } from '../types';
+import { newReceipt } from '../receipt';
+import { addReceipt, getTrip } from '../storage';
 import { today } from '../ui';
-import type { ScanResult } from './parse';
-import { keepPhoto } from './photos';
-import { NotAnImageError, ReaderUnavailableError, type ReceiptReader } from './reader';
+import { NotAnImageError, ReaderUnavailableError, type ReceiptReader, type TotalScan } from './reader';
 
-export type FailReason = 'not-image' | 'no-text' | 'unavailable';
+export type FailReason = 'not-image' | 'photo-lost' | 'unavailable';
 export interface Failure { file: File; reason: FailReason }
 export interface Progress { index: number; count: number; fraction: number }
 
@@ -20,21 +17,13 @@ export async function hashFile(file: Blob): Promise<string | null> {
   }
 }
 
-function toReceipt(scan: ScanResult, imageHash: string | null): Receipt {
-  return changeAmounts({ ...newReceipt(today()), scanned: true, imageHash }, {
-    items: scan.items.map((i) => newItem(i)),
-    taxCents: scan.taxCents,
-    serviceCents: scan.serviceCents,
-    discountCents: scan.discountCents,
-    printedTotalCents: scan.printedTotalCents,
-  });
-}
-
 class Cancelled extends Error {}
 
 /** Reads images one at a time and saves each receipt as soon as it is read. Stops if the trip is deleted. */
 export async function scanFiles(tripId: string, files: File[], opts: {
   reader: ReceiptReader;
+  /** Makes the smaller copy that is kept with the receipt */
+  shrink(file: Blob): Promise<Blob | null>;
   onProgress(p: Progress): void;
   onAdded(receiptId: string): void;
   confirmDuplicate(name: string): Promise<boolean>;
@@ -57,7 +46,7 @@ export async function scanFiles(tripId: string, files: File[], opts: {
     if (!trip) break;
     const hash = await hashFile(file);
 
-    let scan: ScanResult;
+    let scan: TotalScan;
     try {
       if (hash && trip.receipts.some((r) => r.imageHash === hash) && !(await orCancel(opts.confirmDuplicate(file.name)))) continue;
       scan = await orCancel(opts.reader.read(file, progress));
@@ -67,13 +56,20 @@ export async function scanFiles(tripId: string, files: File[], opts: {
         failed.push(...files.slice(index).map((f): Failure => ({ file: f, reason: 'unavailable' })));
         break;
       }
-      failed.push({ file, reason: e instanceof NotAnImageError ? 'not-image' : 'no-text' });
-      continue;
+      if (e instanceof NotAnImageError) {
+        failed.push({ file, reason: 'not-image' });
+        continue;
+      }
+      // The photo is still worth keeping: the total can be typed from it.
+      scan = { totalCents: null, sure: false };
     }
 
-    const receipt = toReceipt(scan, hash);
-    if (!(await updateTrip(tripId, (t) => ({ ...t, receipts: [...t.receipts, receipt] })))) break;
-    keepPhoto(receipt.id, file);
+    const photo = await opts.shrink(file).catch(() => null);
+    if (opts.signal?.aborted) break;
+    const receipt = { ...newReceipt(today()), imageHash: hash, totalCents: scan.totalCents, unsure: scan.totalCents !== null && !scan.sure };
+    const { added, photoSaved } = await addReceipt(tripId, receipt, photo);
+    if (!added) break;
+    if (!photoSaved) failed.push({ file, reason: 'photo-lost' });
     addedIds.push(receipt.id);
     opts.onAdded(receipt.id);
   }

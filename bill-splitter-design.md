@@ -1,6 +1,19 @@
 # Bill Splitter: Design
 
-Date: 2026-12-24. Status: approved 2026-12-25.
+Date: 2026-12-24. Status: approved 2026-12-25, changed 2026-12-26.
+
+## Change on 2026-12-26: totals instead of items
+
+This section replaces everything below that mentions items, tax, tip steps, or photos not being saved.
+
+- A scan fills in only the receipt's total. The items are still read in the background, only to check that total.
+- One screen per receipt: photo, total, name, date, who shared it, who paid.
+- The total is split equally between the people ticked. An amount can be typed for anyone, and the others share the rest equally. Leftover cents go one each to the first people in the trip's order.
+- A total that nothing confirmed is highlighted, and the receipt stays unfinished until Done is pressed or the total is retyped.
+- If the total can't be read, the receipt is added with its photo and an empty total.
+- A smaller copy of each photo (longest side 2000 px) is saved on the device and included in backups. Deleting the receipt or trip deletes it.
+- Receipts saved before this change become a total plus each person's amount, equal to the cent. Their item lists are gone, and they have no photo.
+- Thai and English receipts are both read.
 
 Items marked **(my call)** were not discussed. Change any that look wrong.
 

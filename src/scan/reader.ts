@@ -1,14 +1,20 @@
 import type { Worker } from 'tesseract.js';
 import { prepareImage } from './image';
+import type { Cents } from '../types';
 import { addsUp, betterScan, parseReceiptLines, type OcrLine, type ScanResult } from './parse';
 
 export { NotAnImageError } from './image';
-export class NoTextError extends Error {}
 export class ReaderUnavailableError extends Error {}
+
+export interface TotalScan {
+  totalCents: Cents | null;
+  /** The items add up to it, or two different readings agree on it */
+  sure: boolean;
+}
 
 /** The one place that knows how receipts are read, so another reader can replace this one. */
 export interface ReceiptReader {
-  read(file: Blob, onProgress: (fraction: number) => void): Promise<ScanResult>;
+  read(file: Blob, onProgress: (fraction: number) => void): Promise<TotalScan>;
   close(): Promise<void>;
 }
 
@@ -19,15 +25,19 @@ async function recognize(worker: Worker, canvas: HTMLCanvasElement): Promise<Sca
   return parseReceiptLines(lines);
 }
 
-/** Reads a second time only when the first does not add up, and never loses the first to a failing second. */
-export async function readBest(first: () => Promise<ScanResult>, second: () => Promise<ScanResult>): Promise<ScanResult> {
-  const result = await first();
-  if (addsUp(result)) return result;
+/** Reads a second time only when the items do not confirm the total, and never loses the first to a failing second. */
+export async function readTotal(first: () => Promise<ScanResult>, second: () => Promise<ScanResult>): Promise<TotalScan> {
+  const a = await first();
+  if (addsUp(a)) return { totalCents: a.printedTotalCents, sure: true };
+  let b: ScanResult;
   try {
-    return betterScan(result, await second());
+    b = await second();
   } catch {
-    return result;
+    return { totalCents: a.printedTotalCents, sure: false };
   }
+  const best = betterScan(a, b);
+  const agree = a.printedTotalCents !== null && a.printedTotalCents === b.printedTotalCents;
+  return { totalCents: best.printedTotalCents ?? a.printedTotalCents ?? b.printedTotalCents, sure: agree || addsUp(best) };
 }
 
 /** Thai comes first: the other order puts spaces inside Thai words. English reads just as well either way. */
@@ -76,12 +86,10 @@ export function createDeviceReader(languages = LANGUAGES): ReceiptReader {
         starting = null;
         throw new ReaderUnavailableError();
       }
-      const result = await readBest(
+      return readTotal(
         () => { report = (p) => onProgress(p / 2); return recognize(worker, canvas); },
         async () => { report = (p) => onProgress(0.5 + p / 2); return recognize(worker, await prepareImage(file, true)); },
       );
-      if (result.items.length === 0 && result.printedTotalCents === null) throw new NoTextError();
-      return result;
     },
     async close() {
       const worker = await starting?.catch(() => null);

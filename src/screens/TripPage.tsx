@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { formatMoney } from '../money';
-import { newItem, newReceipt, receiptProblems, receiptTotal } from '../receipt';
+import { newReceipt, receiptProblems } from '../receipt';
 import { go, paths } from '../route';
-import { dropPhoto } from '../scan/photos';
 import { cancelScan } from '../scan/session';
 import { addPerson, canRemovePerson, deleteTrip } from '../storage';
 import type { Receipt, Trip } from '../types';
@@ -30,7 +29,7 @@ export function TripPage({ tripId }: { tripId: string }) {
   if (trip === null) return <NotFound error={error} />;
 
   const finished = trip.receipts.filter((r) => receiptProblems(r).length === 0);
-  const total = finished.reduce((sum, r) => sum + receiptTotal(r), 0);
+  const total = finished.reduce((sum, r) => sum + r.totalCents!, 0);
   const receipts = [...trip.receipts].sort((a, b) => a.date.localeCompare(b.date));
 
   return (
@@ -46,7 +45,7 @@ export function TripPage({ tripId }: { tripId: string }) {
         <AddReceipt tripId={trip.id} onAdded={state.reload}><button
           type="button"
           onClick={async () => {
-            const r = { ...newReceipt(today()), items: [newItem()] };
+            const r = newReceipt(today());
             if (await state.change((t) => ({ ...t, receipts: [...t.receipts, r] }))) go(paths.receipt(trip.id, r.id));
           }}
         ><Icon name="edit" />Type it in</button></AddReceipt>
@@ -65,7 +64,7 @@ function ReceiptRow({ trip, receipt: r }: { trip: Trip; receipt: Receipt }) {
         {r.name.trim() || 'Receipt'}
         <small>{formatDate(r.date)}{finished && payer ? `, ${payer.name} paid` : ''}</small>
       </span>
-      {finished ? <span className="amount">{formatMoney(receiptTotal(r))}</span> : <span className="tag">Unfinished</span>}
+      {finished ? <span className="amount">{formatMoney(r.totalCents!)}</span> : <span className="tag">Unfinished</span>}
     </a>
   );
 }
@@ -118,7 +117,6 @@ function Settings({ trip, change }: { trip: Trip; change: TripState['change'] })
       <ConfirmButton label="Delete trip" question="Delete this trip and its receipts?" onConfirm={async () => {
         await deleteTrip(trip.id);
         cancelScan(trip.id);
-        trip.receipts.forEach((r) => dropPhoto(r.id));
         go(paths.trips);
       }} />
     </details>

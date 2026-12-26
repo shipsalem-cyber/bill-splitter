@@ -24,6 +24,7 @@ test('shows who pays whom, and how each share was made', async () => {
   expect(sara).toHaveTextContent('Paid 0.00, share 21.25');
   expect(sara).toHaveTextContent('Dinner11.25');
   expect(sara).toHaveTextContent('Lunch10.00');
+  expect(within(sara).getByRole('link', { name: /Dinner/ })).toHaveAttribute('href', '#/trip/trip/receipt/dinner');
 });
 
 test('names receipts that are not included', async () => {
@@ -79,14 +80,14 @@ test('restores a backup, and refuses a damaged one', async () => {
   const input = await screen.findByLabelText('Restore a backup');
   fireEvent.change(input, { target: { files: [backupFile('{broken')] } });
   expect(await screen.findByRole('alert')).toHaveTextContent("This backup can't be read. Your trips are unchanged.");
-  fireEvent.change(input, { target: { files: [backupFile(makeBackup(trip()).text)] } });
+  fireEvent.change(input, { target: { files: [backupFile((await makeBackup(trip())).text)] } });
   expect(await screen.findByRole('link', { name: /Beach weekend/ })).toBeVisible();
 });
 
 test.each([['Replace', 1, 'Beach weekend'], ['Keep both', 2, 'Edited']])('a backup of a trip already here: %s', async (choice, count, original) => {
   await putTrip(trip({ name: 'Edited' }));
   const user = open('#/');
-  fireEvent.change(await screen.findByLabelText('Restore a backup'), { target: { files: [backupFile(makeBackup(trip()).text)] } });
+  fireEvent.change(await screen.findByLabelText('Restore a backup'), { target: { files: [backupFile((await makeBackup(trip())).text)] } });
   await user.click(await screen.findByRole('button', { name: choice }));
   await waitFor(async () => expect(await listTrips()).toHaveLength(count));
   await waitFor(async () => expect((await getTrip('trip'))!.name).toBe(original));

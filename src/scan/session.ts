@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { shrinkPhoto } from './image';
 import { scanFiles, type Failure, type Progress } from './queue';
 import { createDeviceReader } from './reader';
 
@@ -60,6 +61,7 @@ export async function startScan(tripId: string, files: File[]): Promise<string[]
   try {
     const { failed } = await scanFiles(tripId, files, {
       reader,
+      shrink: shrinkPhoto,
       signal: mine.signal,
       onProgress: (progress) => set({ progress }),
       onAdded: (id) => set({ addedIds: [...state.addedIds, id] }),

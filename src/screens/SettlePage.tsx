@@ -52,7 +52,7 @@ function Result({ trip, settlement: s }: { trip: Trip; settlement: Settlement })
             <summary className="person"><span>{person(b.personId)}<small>Paid {formatMoney(b.paid)}, share {formatMoney(b.share)}</small></span></summary>
             <ul className="rows">
               {b.byReceipt.map((x) => (
-                <li key={x.receiptId} className="row"><span>{receipt(x.receiptId)}</span><span className="amount">{formatMoney(x.share)}</span></li>
+                <li key={x.receiptId}><a className="row" href={paths.receipt(trip.id, x.receiptId)}><span>{receipt(x.receiptId)}</span><span className="amount">{formatMoney(x.share)}</span></a></li>
               ))}
               {b.byReceipt.length === 0 && <li className="muted">Not on any finished receipt</li>}
             </ul>

@@ -81,8 +81,7 @@ export function evenLight(pixels: Uint8ClampedArray, width: number, height: numb
   }
 }
 
-/** Decodes a photo the right way up and makes the print easier to read, optionally removing shadows. */
-export async function prepareImage(file: Blob, removeShadows = false): Promise<HTMLCanvasElement> {
+async function draw(file: Blob, longest: number): Promise<HTMLCanvasElement> {
   const url = URL.createObjectURL(file);
   try {
     const image = new Image();
@@ -93,7 +92,7 @@ export async function prepareImage(file: Blob, removeShadows = false): Promise<H
       throw new NotAnImageError();
     }
     if (!image.naturalWidth || !image.naturalHeight) throw new NotAnImageError();
-    const { width, height } = fitWithin(image.naturalWidth, image.naturalHeight, LONGEST_SIDE);
+    const { width, height } = fitWithin(image.naturalWidth, image.naturalHeight, longest);
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
@@ -101,12 +100,27 @@ export async function prepareImage(file: Blob, removeShadows = false): Promise<H
     context.fillStyle = '#fff';
     context.fillRect(0, 0, width, height);
     context.drawImage(image, 0, 0, width, height);
-    const data = context.getImageData(0, 0, width, height);
-    if (removeShadows) evenLight(data.data, width, height);
-    stretchContrast(data.data);
-    context.putImageData(data, 0, 0);
     return canvas;
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+/** A smaller copy to keep: still readable when zoomed, and without the original's location data. */
+export async function shrinkPhoto(file: Blob): Promise<Blob | null> {
+  const canvas = await draw(file, 2000);
+  const small = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.7));
+  canvas.width = canvas.height = 0;
+  return small;
+}
+
+/** Decodes a photo the right way up and makes the print easier to read, optionally removing shadows. */
+export async function prepareImage(file: Blob, removeShadows = false): Promise<HTMLCanvasElement> {
+  const canvas = await draw(file, LONGEST_SIDE);
+  const context = canvas.getContext('2d')!;
+  const data = context.getImageData(0, 0, canvas.width, canvas.height);
+  if (removeShadows) evenLight(data.data, canvas.width, canvas.height);
+  stretchContrast(data.data);
+  context.putImageData(data, 0, 0);
+  return canvas;
 }

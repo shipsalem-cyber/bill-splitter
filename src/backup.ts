@@ -1,6 +1,9 @@
 import { CURRENCIES } from './currencies';
-import { putTrip } from './storage';
-import type { Item, Person, Receipt, Tip, Trip } from './types';
+import { convertReceipt, type OldReceipt } from './legacy';
+import { replaceTrip } from './storage';
+import type { Person, Receipt, Trip } from './types';
+
+export interface Backup { trip: Trip; photos: Record<string, Blob> }
 
 export class BackupError extends Error {
   constructor() {
@@ -9,9 +12,20 @@ export class BackupError extends Error {
   }
 }
 
-export function makeBackup(trip: Trip): { filename: string; text: string } {
+async function toBase64(photo: Blob): Promise<string> {
+  const bytes = new Uint8Array(await photo.arrayBuffer());
+  let text = '';
+  // In pieces, because a whole photo is too long for one call.
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(text);
+}
+
+/** Version 2 holds photos as base64 JPEG by receipt id. Version 1 listed items and had no photos. */
+export async function makeBackup(trip: Trip, photos: Record<string, Blob> = {}): Promise<{ filename: string; text: string }> {
   const safe = trip.name.replace(/[\\/:*?"<>|\p{Cc}]+/gu, ' ').replace(/\s+/g, ' ').trim() || 'Trip';
-  return { filename: `${safe} backup.json`, text: JSON.stringify({ app: 'bill-splitter', version: 1, trip }, null, 2) };
+  const encoded: Record<string, string> = {};
+  for (const [id, photo] of Object.entries(photos)) encoded[id] = await toBase64(photo);
+  return { filename: `${safe} backup.json`, text: JSON.stringify({ app: 'bill-splitter', version: 2, trip, photos: encoded }) };
 }
 
 type Fields = Record<string, unknown>;
@@ -25,7 +39,7 @@ const orNull = <T>(read: (v: unknown) => T) => (v: unknown): T | null => (v === 
 const unique = <T extends { id: string }>(all: T[]): T[] => (new Set(all.map((x) => x.id)).size === all.length ? all : fail());
 
 /** Checks every field, because a damaged file must never reach the saved trips. */
-export function readBackup(text: string): Trip {
+export function readBackup(text: string): Backup {
   let data: unknown;
   try {
     data = JSON.parse(text);
@@ -33,7 +47,7 @@ export function readBackup(text: string): Trip {
     return fail();
   }
   const file = object(data);
-  if (file.app !== 'bill-splitter' || file.version !== 1) fail();
+  if (file.app !== 'bill-splitter' || (file.version !== 1 && file.version !== 2)) fail();
   const t = object(file.trip);
 
   const people = unique(list(t.people).map((v): Person => {
@@ -43,41 +57,69 @@ export function readBackup(text: string): Trip {
   const ids = new Set(people.map((p) => p.id));
   const person = (v: unknown) => (ids.has(string(v)) ? string(v) : fail());
 
-  const item = (v: unknown): Item => {
-    const i = object(v);
-    const personIds = list(i.personIds).map(person);
-    if (new Set(personIds).size !== personIds.length) fail();
-    const quantity = count(i.quantity);
-    if (quantity < 1 || quantity > 99) fail();
-    return { id: string(i.id), name: string(i.name), cents: orNull(count)(i.cents), quantity, personIds, doubtful: bool(i.doubtful) };
+  const persons = (v: unknown): string[] => {
+    const all = list(v).map(person);
+    return new Set(all).size === all.length ? all : fail();
   };
-  const tip = (v: unknown): Tip => {
+  const common = (r: Fields) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(string(r.date))) fail();
+    return { id: string(r.id), name: string(r.name), date: string(r.date), payerId: orNull(person)(r.payerId), imageHash: orNull(string)(r.imageHash) };
+  };
+  const receipt = (v: unknown): Receipt => {
+    const r = object(v);
+    const personIds = persons(r.personIds);
+    const fixed = Object.fromEntries(Object.entries(object(r.fixed)).map(([id, c]) => [personIds.includes(id) ? id : fail(), count(c)]));
+    return { ...common(r), totalCents: orNull(count)(r.totalCents), unsure: bool(r.unsure), personIds, fixed };
+  };
+  const tip = (v: unknown): OldReceipt['tip'] => {
     const x = object(v);
     if (x.kind === 'none') return { kind: 'none' };
     if (x.kind === 'amount') return { kind: 'amount', cents: count(x.cents) };
     if (x.kind === 'percent' && typeof x.percent === 'number' && x.percent >= 0 && x.percent <= 100) return { kind: 'percent', percent: x.percent };
     return fail();
   };
-  const receipts = unique(list(t.receipts).map((v): Receipt => {
+  const oldReceipt = (v: unknown): Receipt => {
     const r = object(v);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(string(r.date))) fail();
-    return {
-      id: string(r.id), scanned: bool(r.scanned), name: string(r.name), date: string(r.date), items: unique(list(r.items).map(item)),
-      taxCents: count(r.taxCents), taxIncluded: bool(r.taxIncluded), taxIncludedByHand: bool(r.taxIncludedByHand), serviceCents: count(r.serviceCents), discountCents: count(r.discountCents),
-      printedTotalCents: orNull(count)(r.printedTotalCents), mismatchAccepted: bool(r.mismatchAccepted), tip: tip(r.tip),
-      payerId: orNull(person)(r.payerId), imageHash: orNull(string)(r.imageHash),
-    };
-  }));
+    return convertReceipt({
+      ...common(r), tip: tip(r.tip),
+      items: list(r.items).map((i) => ({ cents: orNull(count)(object(i).cents), personIds: persons(object(i).personIds) })),
+      taxCents: count(r.taxCents), taxIncluded: bool(r.taxIncluded), serviceCents: count(r.serviceCents), discountCents: count(r.discountCents),
+      printedTotalCents: orNull(count)(r.printedTotalCents), mismatchAccepted: bool(r.mismatchAccepted),
+    }, people);
+  };
+  const receipts = unique(list(t.receipts).map(file.version === 1 ? oldReceipt : receipt));
   const currency = string(t.currency);
   if (!CURRENCIES.includes(currency) || people.length === 0) fail();
-  return { id: string(t.id), name: string(t.name), currency, people, receipts, updatedAt: count(t.updatedAt) };
+  const photos: Record<string, Blob> = {};
+  if (file.version === 2) {
+    for (const [id, encoded] of Object.entries(object(file.photos))) {
+      if (!receipts.some((r) => r.id === id)) fail();
+      photos[id] = fromBase64(string(encoded));
+    }
+  }
+  return { trip: { id: string(t.id), name: string(t.name), currency, people, receipts, updatedAt: count(t.updatedAt) }, photos };
 }
 
-export async function restoreBackup(trip: Trip, mode: 'replace' | 'copy'): Promise<Trip> {
-  const restored: Trip = {
-    ...trip, updatedAt: Date.now(),
-    ...(mode === 'copy' && { id: crypto.randomUUID(), name: `${trip.name} (copy)` }),
+function fromBase64(text: string): Blob {
+  try {
+    return new Blob([Uint8Array.from(atob(text), (c) => c.charCodeAt(0))], { type: 'image/jpeg' });
+  } catch {
+    return fail();
+  }
+}
+
+export async function restoreBackup({ trip, photos }: Backup, mode: 'replace' | 'copy'): Promise<Trip> {
+  if (mode === 'replace') {
+    const restored = { ...trip, updatedAt: Date.now() };
+    await replaceTrip(restored, photos);
+    return restored;
+  }
+  // Photos are found by receipt id, so a copy needs ids of its own.
+  const ids = new Map(trip.receipts.map((r) => [r.id, crypto.randomUUID() as string]));
+  const copy: Trip = {
+    ...trip, id: crypto.randomUUID(), name: `${trip.name} (copy)`, updatedAt: Date.now(),
+    receipts: trip.receipts.map((r) => ({ ...r, id: ids.get(r.id)! })),
   };
-  await putTrip(restored);
-  return restored;
+  await replaceTrip(copy, Object.fromEntries(Object.entries(photos).map(([id, p]) => [ids.get(id)!, p])));
+  return copy;
 }

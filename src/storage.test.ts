@@ -1,5 +1,5 @@
-import { SaveError, addPerson, canRemovePerson, createTrip, deleteTrip, getTrip, listTrips, putTrip, updateTrip } from './storage';
-import { dinner, trip } from './test-helpers';
+import { SaveError, addPerson, addReceipt, canRemovePerson, createTrip, deleteReceipt, deleteTrip, getPhoto, getTrip, listTrips, putTrip, updateTrip } from './storage';
+import { dinner, lunch, trip } from './test-helpers';
 
 beforeEach(async () => { for (const t of await listTrips()) await deleteTrip(t.id); });
 
@@ -65,8 +65,47 @@ test('adds a person, but not the same name twice', () => {
 });
 
 test('people who are on a receipt cannot be removed', () => {
-  const t = trip({ receipts: [dinner({ payerId: 'sara' })] });
+  const t = trip({ receipts: [dinner({ personIds: ['ali', 'omar'], payerId: 'sara' })] });
   expect(t.people.map((p) => canRemovePerson(t, p.id))).toEqual([false, false, false]);
   const none = trip({ receipts: [] });
   expect(canRemovePerson(none, 'ali')).toBe(true);
+});
+
+const photo = (text = 'jpeg') => new Blob([text], { type: 'image/jpeg' });
+const textOf = async (b: Blob | null) => b && new TextDecoder().decode(await b.arrayBuffer());
+
+test('a receipt and its photo are saved together', async () => {
+  await putTrip(trip({ receipts: [] }));
+  expect(await addReceipt('trip', dinner(), photo())).toEqual({ added: true, photoSaved: true });
+  expect((await getTrip('trip'))!.receipts).toEqual([dinner()]);
+  const saved = await getPhoto('dinner');
+  expect(saved!.type).toBe('image/jpeg');
+  expect(await textOf(saved)).toBe('jpeg');
+});
+
+test('nothing is saved for a deleted trip', async () => {
+  expect(await addReceipt('gone', dinner(), photo())).toEqual({ added: false, photoSaved: false });
+  expect(await getPhoto('dinner')).toBeNull();
+});
+
+test('a receipt is kept even when its photo cannot be saved', async () => {
+  await putTrip(trip({ receipts: [] }));
+  const bad = { type: 'image/jpeg', arrayBuffer: async () => (() => 0) as unknown as ArrayBuffer } as Blob;
+  expect(await addReceipt('trip', dinner(), bad)).toEqual({ added: true, photoSaved: false });
+  expect((await getTrip('trip'))!.receipts).toHaveLength(1);
+});
+
+test('deleting a receipt or a trip deletes the photos', async () => {
+  await putTrip(trip({ receipts: [] }));
+  await putTrip(trip({ id: 'other', receipts: [] }));
+  await addReceipt('trip', dinner(), photo());
+  await addReceipt('trip', lunch(), photo());
+  await addReceipt('other', lunch({ id: 'keep' }), photo());
+  await deleteReceipt('trip', 'dinner');
+  expect((await getTrip('trip'))!.receipts.map((r) => r.id)).toEqual(['lunch']);
+  expect(await getPhoto('dinner')).toBeNull();
+  expect(await getPhoto('lunch')).not.toBeNull();
+  await deleteTrip('trip');
+  expect(await getPhoto('lunch')).toBeNull();
+  expect(await getPhoto('keep')).not.toBeNull();
 });

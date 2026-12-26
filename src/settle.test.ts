@@ -1,5 +1,5 @@
 import { settleTrip, settlementMessage } from './settle';
-import { dinner, item, lunch, randomPeople, randomReceipt, receipt, seeded, trip } from './test-helpers';
+import { dinner, lunch, randomPeople, randomReceipt, receipt, seeded, trip } from './test-helpers';
 
 test('settles the trip from the design', () => {
   const s = settleTrip(trip());
@@ -17,7 +17,7 @@ test('writes the message to send to friends', () => {
 });
 
 test('says so when nobody owes anything', () => {
-  const t = trip({ receipts: [receipt({ payerId: 'ali', items: [item('a', 500, ['ali'])] })] });
+  const t = trip({ receipts: [receipt({ payerId: 'ali', totalCents: 500, personIds: ['ali'] })] });
   expect(settlementMessage(t, settleTrip(t))).toBe('Beach weekend: 5.00\nEveryone is settled up');
 });
 

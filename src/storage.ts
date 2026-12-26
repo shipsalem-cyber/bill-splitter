@@ -1,7 +1,14 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { Person, Trip } from './types';
+import { convertReceipt, type OldReceipt } from './legacy';
+import type { Person, Receipt, Trip } from './types';
 
-interface Schema extends DBSchema { trips: { key: string; value: Trip } }
+/** Bytes instead of a Blob, because older Safari versions lose stored Blobs. */
+interface StoredPhoto { receiptId: string; tripId: string; type: string; bytes: ArrayBuffer }
+
+interface Schema extends DBSchema {
+  trips: { key: string; value: Trip };
+  photos: { key: string; value: StoredPhoto; indexes: { tripId: string } };
+}
 
 /** The browser refused to save, for example because the device is full. */
 export class SaveError extends Error {
@@ -13,8 +20,18 @@ export class SaveError extends Error {
 
 let opening: Promise<IDBPDatabase<Schema>> | null = null;
 function database() {
-  opening ??= openDB<Schema>('bill-splitter', 1, {
-    upgrade: (db) => { db.createObjectStore('trips', { keyPath: 'id' }); },
+  opening ??= openDB<Schema>('bill-splitter', 2, {
+    async upgrade(db, oldVersion, _, tx) {
+      if (oldVersion < 1) db.createObjectStore('trips', { keyPath: 'id' });
+      db.createObjectStore('photos', { keyPath: 'receiptId' }).createIndex('tripId', 'tripId');
+      // Any failure here cancels the whole upgrade and leaves the old trips as they were.
+      for (let c = await tx.objectStore('trips').openCursor(); c; c = await c.continue()) {
+        const trip = c.value;
+        await c.update({ ...trip, receipts: (trip.receipts as unknown as OldReceipt[]).map((r) => convertReceipt(r, trip.people)) });
+      }
+    },
+    // Another tab has a newer version of the app: step aside so it can open.
+    blocking: (_, __, event) => { (event.target as IDBDatabase).close(); opening = null; },
     terminated: () => { opening = null; },
   }).catch((e) => { opening = null; throw e; });
   return opening;
@@ -79,7 +96,60 @@ export async function updateTrip(id: string, change: (t: Trip) => Trip): Promise
 }
 
 export async function deleteTrip(id: string): Promise<void> {
-  await (await database()).delete('trips', id);
+  const tx = (await database()).transaction(['trips', 'photos'], 'readwrite');
+  const photos = tx.objectStore('photos');
+  void tx.objectStore('trips').delete(id);
+  for (const key of await photos.index('tripId').getAllKeys(id)) void photos.delete(key);
+  await tx.done;
+}
+
+/** Saves a receipt with its photo. If the photo does not fit, the receipt is saved without it. */
+export async function addReceipt(tripId: string, receipt: Receipt, photo: Blob | null): Promise<{ added: boolean; photoSaved: boolean }> {
+  const add = (t: Trip) => ({ ...t, receipts: [...t.receipts, receipt] });
+  if (!photo) return { added: Boolean(await updateTrip(tripId, add)), photoSaved: false };
+  const bytes = await photo.arrayBuffer();
+  const tx = (await database()).transaction(['trips', 'photos'], 'readwrite');
+  const finished = tx.done;
+  finished.catch(() => {});
+  const stored = await tx.objectStore('trips').get(tripId);
+  if (!stored) return { added: false, photoSaved: false };
+  try {
+    await tx.objectStore('photos').put({ receiptId: receipt.id, tripId, type: photo.type, bytes });
+    await tx.objectStore('trips').put({ ...add(stored), updatedAt: Date.now() });
+    await finished;
+    return { added: true, photoSaved: true };
+  } catch {
+    try { tx.abort(); } catch { /* already over */ }
+    return { added: Boolean(await updateTrip(tripId, add)), photoSaved: false };
+  }
+}
+
+export async function deleteReceipt(tripId: string, receiptId: string): Promise<void> {
+  await updateTrip(tripId, (t) => ({ ...t, receipts: t.receipts.filter((r) => r.id !== receiptId) }));
+  await (await database()).delete('photos', receiptId);
+}
+
+export async function getPhoto(receiptId: string): Promise<Blob | null> {
+  const p = await (await database()).get('photos', receiptId);
+  return p ? new Blob([p.bytes], { type: p.type }) : null;
+}
+
+/** Puts a restored trip in place of any trip with the same id. Photos the backup lacks are kept if their receipt still exists. */
+export async function replaceTrip(trip: Trip, photos: Record<string, Blob>): Promise<void> {
+  const incoming = await Promise.all(Object.entries(photos).map(async ([receiptId, b]): Promise<StoredPhoto> => ({ receiptId, tripId: trip.id, type: b.type, bytes: await b.arrayBuffer() })));
+  const tx = (await database()).transaction(['trips', 'photos'], 'readwrite');
+  const finished = tx.done;
+  finished.catch(() => {});
+  try {
+    const store = tx.objectStore('photos');
+    for (const key of await store.index('tripId').getAllKeys(trip.id)) if (!trip.receipts.some((r) => r.id === key)) await store.delete(key);
+    for (const p of incoming) await store.put(p);
+    await tx.objectStore('trips').put(trip);
+    await finished;
+  } catch (e) {
+    try { tx.abort(); } catch { /* already over */ }
+    throw new SaveError(e);
+  }
 }
 
 export function addPerson(trip: Trip, name: string): Trip {
@@ -88,7 +158,7 @@ export function addPerson(trip: Trip, name: string): Trip {
 }
 
 export function canRemovePerson(trip: Trip, personId: string): boolean {
-  return !trip.receipts.some((r) => r.payerId === personId || r.items.some((i) => i.personIds.includes(personId)));
+  return !trip.receipts.some((r) => r.payerId === personId || r.personIds.includes(personId));
 }
 
 /** Asks the browser not to clear our data by itself. */

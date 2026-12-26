@@ -1,5 +1,6 @@
+import type { OldReceipt } from './legacy';
 import { newReceipt } from './receipt';
-import type { Item, Person, Receipt, Trip } from './types';
+import type { Person, Receipt, Trip } from './types';
 
 export const ALI: Person = { id: 'ali', name: 'Ali' };
 export const SARA: Person = { id: 'sara', name: 'Sara' };
@@ -7,27 +8,17 @@ export const OMAR: Person = { id: 'omar', name: 'Omar' };
 export const PEOPLE = [ALI, SARA, OMAR];
 
 let n = 0;
-export function item(name: string, cents: number | null, personIds: string[], quantity = 1): Item {
-  return { id: `i${n++}`, name, cents, personIds, quantity, doubtful: false };
-}
-
 export function receipt(over: Partial<Receipt> = {}): Receipt {
   return { ...newReceipt('2026-12-24'), ...over };
 }
 
 /** The 40.00 dinner from the design. */
 export function dinner(over: Partial<Receipt> = {}): Receipt {
-  return receipt({
-    id: 'dinner', name: 'Dinner', payerId: 'omar', taxCents: 300, tip: { kind: 'amount', cents: 500 },
-    items: [item('Pizza', 1800, ['ali', 'sara']), item('Burger', 1400, ['omar'])], ...over,
-  });
+  return receipt({ id: 'dinner', name: 'Dinner', totalCents: 4000, personIds: ['ali', 'sara', 'omar'], fixed: { omar: 1750 }, payerId: 'omar', ...over });
 }
 
 export function lunch(over: Partial<Receipt> = {}): Receipt {
-  return receipt({
-    id: 'lunch', name: 'Lunch', date: '2026-12-25', payerId: 'ali',
-    items: [item('Set menu', 3000, ['ali', 'sara', 'omar'])], ...over,
-  });
+  return receipt({ id: 'lunch', name: 'Lunch', date: '2026-12-25', totalCents: 3000, personIds: ['ali', 'sara', 'omar'], payerId: 'ali', ...over });
 }
 
 export function trip(over: Partial<Trip> = {}): Trip {
@@ -51,15 +42,20 @@ export function randomPeople(r: ReturnType<typeof seeded>): Person[] {
 }
 
 export function randomReceipt(r: ReturnType<typeof seeded>, people: Person[]): Receipt {
-  const items = Array.from({ length: r.int(1, 9) }, (_, i) => {
-    const ids = people.filter(() => r.chance(0.5)).map((p) => p.id);
-    return item(`Item ${i}`, r.int(1, 9999), ids.length ? ids : [people[r.int(0, people.length - 1)].id]);
-  });
-  const sum = items.reduce((a, i) => a + i.cents!, 0);
-  return receipt({
-    id: `r${n++}`, items, payerId: people[r.int(0, people.length - 1)].id,
-    taxCents: r.int(0, 2000), taxIncluded: r.chance(0.3), serviceCents: r.chance(0.3) ? r.int(0, 900) : 0,
-    discountCents: r.chance(0.3) ? r.int(0, sum) : 0,
-    tip: r.chance(0.3) ? { kind: 'none' } : r.chance(0.5) ? { kind: 'percent', percent: r.int(1, 25) } : { kind: 'amount', cents: r.int(0, 3000) },
-  });
+  const some = people.filter(() => r.chance(0.6)).map((p) => p.id);
+  const personIds = some.length ? some : [people[r.int(0, people.length - 1)].id];
+  const totalCents = r.int(1, 99999);
+  const fixed: Record<string, number> = {};
+  let left = totalCents;
+  // The first person never gets a typed amount, so there is always someone to take the rest.
+  for (const id of personIds.slice(1)) if (r.chance(0.4)) left -= fixed[id] = r.int(0, left);
+  return receipt({ id: `r${n++}`, totalCents, personIds, fixed, payerId: people[r.int(0, people.length - 1)].id });
 }
+
+/** The same dinner as saved by the first version. */
+export const line = (cents: number | null, personIds: string[]) => ({ id: 'i', name: 'x', cents, quantity: 1, personIds, doubtful: false });
+export const old = (over: Partial<OldReceipt> = {}): OldReceipt => ({
+  id: 'dinner', name: 'Dinner', date: '2026-12-24', payerId: 'omar', imageHash: 'abc',
+  items: [line(1800, ['ali', 'sara']), line(1400, ['omar'])],
+  taxCents: 300, taxIncluded: false, serviceCents: 0, discountCents: 0, printedTotalCents: 3500, mismatchAccepted: false, tip: { kind: 'amount', cents: 500 }, ...over,
+});

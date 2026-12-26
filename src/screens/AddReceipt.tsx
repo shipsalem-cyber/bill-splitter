@@ -6,7 +6,7 @@ import { Icon, Notice } from '../ui';
 
 const REASONS: Record<FailReason, string> = {
   'not-image': "This browser can't open it as an image.",
-  'no-text': 'No text found. Try a flatter, brighter photo.',
+  'photo-lost': "The receipt was added, but its photo couldn't be saved. Keep the original photo.",
   unavailable: "The receipt reader couldn't be downloaded. Check your connection.",
 };
 

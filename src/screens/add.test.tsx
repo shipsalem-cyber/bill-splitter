@@ -1,15 +1,16 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../App';
-import { NoTextError, ReaderUnavailableError } from '../scan/reader';
-import type { ScanResult } from '../scan/parse';
+import { ReaderUnavailableError, type TotalScan } from '../scan/reader';
 import { deleteTrip, getTrip, listTrips, putTrip } from '../storage';
 import { trip } from '../test-helpers';
 
 const read = vi.hoisted(() => vi.fn());
 vi.mock('../scan/reader', async (original) => ({ ...(await original<object>()), createDeviceReader: () => ({ read, close: async () => {} }) }));
 
-const tea: ScanResult = { items: [{ name: 'Tea', cents: 200, quantity: 1, doubtful: false }], taxCents: 0, serviceCents: 0, discountCents: 0, printedTotalCents: 200 };
+vi.mock('../scan/image', async (original) => ({ ...(await original<object>()), shrinkPhoto: async () => new Blob(['small'], { type: 'image/jpeg' }) }));
+
+const tea: TotalScan = { totalCents: 200, sure: true };
 const file = (name: string) => new File([name], name, { type: 'image/png' });
 
 beforeEach(async () => {
@@ -22,6 +23,7 @@ beforeEach(async () => {
   render(<App />);
 });
 afterEach(() => vi.restoreAllMocks());
+const total = () => screen.getByLabelText(/^Total/);
 const choose = async (...files: File[]) => fireEvent.change(await screen.findByLabelText('Choose from device'), { target: { files } });
 
 test('the camera and device buttons open the right pickers', async () => {
@@ -33,18 +35,31 @@ test('the camera and device buttons open the right pickers', async () => {
   expect(camera).toHaveAttribute('accept', 'image/*');
 });
 
-test('one image opens for checking, beside its photo until confirmed', async () => {
+test('one image opens with its total and its photo, and the photo is still there later', async () => {
   const user = userEvent.setup();
   await choose(file('a'));
-  const photo = await screen.findByRole('button', { name: 'Zoom photo' });
-  expect(screen.getByLabelText('Item 1 name')).toHaveValue('Tea');
-  await user.click(photo);
+  await user.click(await screen.findByRole('button', { name: 'Zoom photo' }));
   expect(screen.getByRole('button', { name: 'Shrink photo' })).toBeVisible();
-  await user.click(screen.getByRole('button', { name: 'Next' }));
-  await user.click(await screen.findByRole('button', { name: 'Back' }));
-  expect(await screen.findByLabelText('Item 1 name')).toBeVisible();
-  expect(screen.queryByRole('button', { name: /photo/ })).toBeNull();
-  expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:photo');
+  expect(total()).toHaveValue('2.00');
+  expect(screen.queryByText('Check the total against the photo')).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Everyone' }));
+  await user.click(within(screen.getByRole('group', { name: 'Who paid?' })).getByRole('button', { name: 'Ali' }));
+  await user.click(screen.getByRole('button', { name: 'Done' }));
+  await user.click(await screen.findByRole('link', { name: /Ali paid/ }));
+  expect(await screen.findByRole('button', { name: 'Zoom photo' })).toBeVisible();
+});
+
+test('a total nothing confirmed is pointed out until Done is pressed', async () => {
+  const user = userEvent.setup();
+  read.mockResolvedValue({ totalCents: 200, sure: false });
+  await choose(file('a'));
+  expect(await screen.findByText('Check the total against the photo')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Everyone' }));
+  await user.click(within(screen.getByRole('group', { name: 'Who paid?' })).getByRole('button', { name: 'Ali' }));
+  await waitFor(async () => expect((await getTrip('trip'))!.receipts[0]).toMatchObject({ payerId: 'ali', unsure: true }));
+  await user.click(screen.getByRole('button', { name: 'Done' }));
+  await screen.findByRole('link', { name: /Ali paid/ });
+  expect((await getTrip('trip'))!.receipts[0].unsure).toBe(false);
 });
 
 test('several images stay on the trip page', async () => {
@@ -54,7 +69,7 @@ test('several images stay on the trip page', async () => {
 });
 
 test('shows progress, and leaving the page does not lose the receipt or pull the user back', async () => {
-  let finish!: (r: ScanResult) => void;
+  let finish!: (r: TotalScan) => void;
   read.mockImplementation((_f: Blob, onProgress: (n: number) => void) => { onProgress(0.4); return new Promise((r) => { finish = r; }); });
   await choose(file('a'));
   expect(await screen.findByRole('progressbar')).toBeVisible();
@@ -65,12 +80,11 @@ test('shows progress, and leaving the page does not lose the receipt or pull the
   expect(screen.getByRole('heading', { name: 'Trips' })).toBeVisible();
 });
 
-test('explains a photo with no text', async () => {
-  read.mockRejectedValue(new NoTextError());
+test('asks for the total when it could not be read', async () => {
+  read.mockResolvedValue({ totalCents: null, sure: false });
   await choose(file('blur.png'));
-  expect(await screen.findByText('blur.png: No text found. Try a flatter, brighter photo.')).toBeVisible();
-  expect(screen.getByLabelText('Take photo')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Type it in' })).toBeVisible();
+  expect(await screen.findByText('Type the total from the photo')).toBeVisible();
+  expect(total()).toHaveValue('');
 });
 
 test('offers to try again when the reader could not be downloaded', async () => {
@@ -78,7 +92,7 @@ test('offers to try again when the reader could not be downloaded', async () => 
   read.mockRejectedValueOnce(new ReaderUnavailableError());
   await choose(file('a'));
   await user.click(await screen.findByRole('button', { name: 'Try again' }));
-  expect(await screen.findByLabelText('Item 1 name')).toHaveValue('Tea');
+  expect(await screen.findByLabelText(/^Total/)).toHaveValue('2.00');
 });
 
 test('asks before adding the same image again', async () => {
@@ -98,7 +112,7 @@ test('a stuck reading can be cancelled, and typing stays available meanwhile', a
   await user.click(screen.getByRole('button', { name: 'Stop reading' }));
   read.mockResolvedValue(tea);
   await choose(file('b'));
-  expect(await screen.findByLabelText('Item 1 name')).toHaveValue('Tea');
+  expect(await screen.findByLabelText(/^Total/)).toHaveValue('2.00');
 });
 
 test('deleting a trip during the duplicate question does not block scanning elsewhere', async () => {
@@ -110,11 +124,10 @@ test('deleting a trip during the duplicate question does not block scanning else
   await user.click(screen.getByRole('button', { name: 'Delete trip' }));
   await user.click(screen.getByRole('button', { name: 'Delete' }));
   await screen.findByRole('heading', { name: 'Trips' });
-  expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:photo');
   act(() => { window.location.hash = '#/trip/other'; });
   await screen.findByRole('heading', { name: 'City' });
   await choose(file('b'));
-  expect(await screen.findByLabelText('Item 1 name')).toHaveValue('Tea');
+  expect(await screen.findByLabelText(/^Total/)).toHaveValue('2.00');
 });
 
 test('a reading left behind in another trip can be stopped from here', async () => {
@@ -128,16 +141,5 @@ test('a reading left behind in another trip can be stopped from here', async () 
   await choose(file('b'));
   await user.click(await screen.findByRole('button', { name: 'Stop reading' }));
   await choose(file('b'));
-  expect(await screen.findByLabelText('Item 1 name')).toHaveValue('Tea');
-});
-
-test('a scan with no readable total asks before going on', async () => {
-  const user = userEvent.setup();
-  read.mockResolvedValue({ ...tea, printedTotalCents: null });
-  await choose(file('a'));
-  expect(await screen.findByText("The total couldn't be read. Enter it to check the items.")).toBeVisible();
-  await user.click(screen.getByRole('button', { name: 'Next' }));
-  expect(await screen.findByRole('group', { name: 'No total to check against' })).toBeVisible();
-  await user.click(screen.getByRole('button', { name: 'Continue anyway' }));
-  expect(await screen.findByRole('heading', { name: 'Who had what' })).toBeVisible();
+  expect(await screen.findByLabelText(/^Total/)).toHaveValue('2.00');
 });

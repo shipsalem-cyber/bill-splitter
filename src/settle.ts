@@ -1,5 +1,5 @@
 import { formatMoney } from './money';
-import { receiptProblems, receiptTotal, splitReceipt } from './receipt';
+import { receiptProblems, splitReceipt } from './receipt';
 import type { Cents, Trip } from './types';
 
 export interface Balance {
@@ -24,7 +24,7 @@ export function settleTrip(trip: Trip): Settlement {
       continue;
     }
     const shares = splitReceipt(r, trip.people);
-    const cost = receiptTotal(r);
+    const cost = r.totalCents!;
     total += cost;
     for (const b of balances) {
       if (b.personId === r.payerId) b.paid += cost;

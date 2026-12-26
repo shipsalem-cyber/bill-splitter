@@ -1,17 +1,13 @@
-import { deleteTrip, getTrip, listTrips, putTrip } from '../storage';
+import { deleteTrip, getPhoto, getTrip, listTrips, putTrip } from '../storage';
 import { trip } from '../test-helpers';
-import type { ScanResult } from './parse';
-import { photoUrl } from './photos';
 import { hashFile, scanFiles } from './queue';
-import { NoTextError, NotAnImageError, ReaderUnavailableError, type ReceiptReader } from './reader';
+import { NotAnImageError, ReaderUnavailableError, type ReceiptReader, type TotalScan } from './reader';
 
-const result = (over: Partial<ScanResult> = {}): ScanResult => ({
-  items: [{ name: 'Tea', cents: 200, quantity: 1, doubtful: false }], taxCents: 0, serviceCents: 0, discountCents: 0, printedTotalCents: 200, ...over,
-});
+const result = (over: Partial<TotalScan> = {}): TotalScan => ({ totalCents: 200, sure: true, ...over });
 const file = (name: string, content = name) => new File([content], name, { type: 'image/png' });
 
 /** Answers per file content; checks that files are never read in parallel. */
-function fakeReader(answers: Record<string, ScanResult | Error | (() => Promise<ScanResult>)>) {
+function fakeReader(answers: Record<string, TotalScan | Error | (() => Promise<TotalScan>)>) {
   let busy = false;
   const order: string[] = [];
   const reader: ReceiptReader = {
@@ -34,35 +30,49 @@ function fakeReader(answers: Record<string, ScanResult | Error | (() => Promise<
   };
   return { reader, order };
 }
-const opts = (reader: ReceiptReader) => ({ reader, onProgress: vi.fn(), onAdded: vi.fn(), confirmDuplicate: vi.fn(async () => false) });
+const opts = (reader: ReceiptReader) => ({ reader, shrink: async (f: File) => new Blob([`small ${await f.text()}`], { type: 'image/jpeg' }) as Blob | null, onProgress: vi.fn(), onAdded: vi.fn(), confirmDuplicate: vi.fn(async () => false) });
 
 beforeEach(async () => {
   for (const t of await listTrips()) await deleteTrip(t.id);
   await putTrip(trip({ receipts: [] }));
-  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:photo');
 });
 afterEach(() => vi.restoreAllMocks());
 const receipts = async () => (await getTrip('trip'))!.receipts;
 
 test('each image becomes its own unfinished receipt, in order', async () => {
-  const { reader, order } = fakeReader({ b: result({ taxCents: 50, printedTotalCents: 200 }) });
+  const { reader, order } = fakeReader({ b: result({ totalCents: 300, sure: false }), c: result({ totalCents: null, sure: false }) });
   const o = opts(reader);
   const done = await scanFiles('trip', [file('a'), file('b'), file('c')], o);
   expect(order).toEqual(['a', 'b', 'c']);
   const all = await receipts();
   expect(done).toEqual({ addedIds: all.map((r) => r.id), failed: [] });
-  expect(all[0].items[0]).toMatchObject({ name: 'Tea', cents: 200, personIds: [] });
-  expect(all[1].taxIncluded).toBe(true);
+  expect(all.map((r) => [r.totalCents, r.unsure, r.personIds])).toEqual([[200, false, []], [300, true, []], [null, false, []]]);
   expect(o.onProgress).toHaveBeenCalledWith({ index: 1, count: 3, fraction: 0.5 });
-  expect(photoUrl(all[0].id)).toBe('blob:photo');
+  expect(new TextDecoder().decode(await (await getPhoto(all[1].id))!.arrayBuffer())).toBe('small b');
+});
+
+test('a photo that cannot be read still becomes a receipt to fill in', async () => {
+  const { reader } = fakeReader({ a: new Error('out of memory') });
+  expect((await scanFiles('trip', [file('a')], opts(reader))).failed).toEqual([]);
+  const [r] = await receipts();
+  expect(r.totalCents).toBeNull();
+  expect(await getPhoto(r.id)).not.toBeNull();
+});
+
+test('says when the photo itself could not be kept', async () => {
+  const { reader } = fakeReader({});
+  const a = file('a');
+  const done = await scanFiles('trip', [a], { ...opts(reader), shrink: async () => null });
+  expect(done.addedIds).toHaveLength(1);
+  expect(done.failed).toEqual([{ file: a, reason: 'photo-lost' }]);
 });
 
 test('files that cannot be read are named, and the rest are still added', async () => {
-  const { reader } = fakeReader({ b: new NotAnImageError(), c: new NoTextError() });
+  const { reader } = fakeReader({ b: new NotAnImageError(), });
   const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((n) => file(n));
   const done = await scanFiles('trip', [a, b, c, d], opts(reader));
-  expect(done.addedIds).toHaveLength(2);
-  expect(done.failed).toEqual([{ file: b, reason: 'not-image' }, { file: c, reason: 'no-text' }]);
+  expect(done.addedIds).toHaveLength(3);
+  expect(done.failed).toEqual([{ file: b, reason: 'not-image' }]);
 });
 
 test('stops when the reader is unavailable, keeping the files for another try', async () => {

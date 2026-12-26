@@ -1,17 +1,26 @@
 import type { ScanResult } from './parse';
-import { readBest } from './reader';
+import { readTotal } from './reader';
 
 const scan = (cents: number, total: number | null): ScanResult => ({
   items: [{ name: 'Tea', cents, quantity: 1, doubtful: false }], taxCents: 0, serviceCents: 0, discountCents: 0, printedTotalCents: total,
 });
+const read = (a: ScanResult, b: ScanResult | Error) => readTotal(async () => a, async () => { if (b instanceof Error) throw b; return b; });
 
-test('reads again only when the lines do not add up', async () => {
-  const again = vi.fn(async () => scan(300, 300));
-  expect(await readBest(async () => scan(200, 200), again)).toEqual(scan(200, 200));
+test('a total that the items add up to is sure, without a second reading', async () => {
+  const again = vi.fn();
+  expect(await readTotal(async () => scan(200, 200), again)).toEqual({ totalCents: 200, sure: true });
   expect(again).not.toHaveBeenCalled();
-  expect(await readBest(async () => scan(200, 300), again)).toEqual(scan(300, 300));
 });
 
-test('keeps the first reading when the second fails', async () => {
-  expect(await readBest(async () => scan(200, 300), async () => { throw new Error('out of memory'); })).toEqual(scan(200, 300));
+test('a second reading can confirm or replace the total', async () => {
+  expect(await read(scan(200, 300), scan(300, 300))).toEqual({ totalCents: 300, sure: true });
+  expect(await read(scan(200, 900), scan(300, 300))).toEqual({ totalCents: 300, sure: true });
+  expect(await read(scan(1, 300), scan(2, 300))).toEqual({ totalCents: 300, sure: true });
+});
+
+test('an unconfirmed total is kept but not sure', async () => {
+  expect(await read(scan(200, 900), scan(200, 300))).toMatchObject({ sure: false });
+  expect(await read(scan(200, 300), new Error('out of memory'))).toEqual({ totalCents: 300, sure: false });
+  expect(await read(scan(200, null), scan(200, 300))).toEqual({ totalCents: 300, sure: false });
+  expect(await read(scan(200, null), scan(200, null))).toEqual({ totalCents: null, sure: false });
 });
