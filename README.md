@@ -21,7 +21,10 @@ npm run e2e        # whole app in Chrome, including offline (needs Google Chrome
 
 ## Publish it
 
-`npm run build` creates `dist/`, a plain folder that any static host can serve over HTTPS.
+Every pull request and every push to `main` is tested by GitHub Actions (`.github/workflows/deploy.yml`). If the tests pass and
+Pages is turned on (Settings, Pages, Source: GitHub Actions), pushes to `main` are published to GitHub Pages.
+
+To publish somewhere else: `npm run build` creates `dist/`, a plain folder that any static host can serve over HTTPS.
 HTTPS is required: over plain HTTP, browsers only allow what the app needs on `localhost`,
 so opening the dev server from a phone will not work.
 

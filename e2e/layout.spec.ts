@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-const APP = 'http://localhost:5198/';
+const APP = 'http://localhost:5198/bill-splitter/';
 const BACKUP = 'examples/Example beach weekend backup.json';
 const TRIP = '#/trip/example-beach-weekend';
 
