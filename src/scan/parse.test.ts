@@ -140,3 +140,20 @@ test('a reading with prices that lost their names is not trusted, even when a cu
   expect(betterScan(cut, whole)).toBe(whole);
   expect(addsUp(whole)).toBe(true);
 });
+
+test('a total label and its amount can be on separate lines', () => {
+  expect(parse('Tea 2.00', 'Tax 0.20', 'TOTAL', '2.20', 'Cash 5.00').printedTotalCents).toBe(220);
+  expect(parse('Tea 2.00', '2.20', 'TOTAL', 'Thank you').printedTotalCents).toBe(220);
+});
+
+test('a lone total label never takes an amount that belongs to something else', () => {
+  expect(parse('Item Price Total', 'Tea 2.00').printedTotalCents).toBeNull();
+  expect(parse('Item Price Total', '2 x 1.00', 'Tea 2.00').printedTotalCents).toBeNull();
+  expect(parse('Tea 2.00', 'TOTAL', 'Cash 5.00').printedTotalCents).toBeNull();
+  expect(parse('Tea 2.00', 'TOTAL 2.00', 'Total', '9.00').printedTotalCents).toBe(200);
+});
+
+test('says when the only total found may be a subtotal', () => {
+  expect(parse('Tea 2.00', 'Net amount 2.00').maybeSubtotal).toBe(true);
+  expect(parse('Tea 2.00', 'Net amount 2.00', 'Total 2.20').maybeSubtotal).toBeUndefined();
+});

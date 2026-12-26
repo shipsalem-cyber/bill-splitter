@@ -17,7 +17,7 @@ test('reads a typical Thai receipt', () => {
 });
 
 test.each(['รวมทั้งสิ้น 40.00', 'รวมทังสิน 40.00', 'ขอดรวมสุทธิ 40.00', 'ยอดสุทธิ (รวม VAT 7%) 40.00', 'รวมเงิน 40.00', 'รวม 40.00', 'รวม Total 40.00', 'ยอดรวมภาษีมูลค่าเพิ่ม 40.00', 'ยอดชำระ 40.00', 'จำนวนเงินรวมทั้งสิ้น 40.00 บาท', 'รวมเงิน ฿40.00', 'Net Total 40.00', 'NET AMOUNT 40.00'])('%s is the total', (line) => {
-  expect(parse(line)).toEqual({ ...NOTHING, printedTotalCents: 4000 });
+  expect(parse(line)).toMatchObject({ ...NOTHING, printedTotalCents: 4000 });
 });
 
 test('the final total wins over an earlier sum, in any order', () => {
@@ -54,4 +54,39 @@ test('whole numbers are not prices when the receipt prints decimals, or is not T
 test('dishes that contain a receipt word stay items', () => {
   expect(parse('บาร์บีคิว 90.00', 'น้ำบริสุทธิ์ 15.00', 'เนื้อก้อน 60.00')).toMatchObject({ items: [{ cents: 9000 }, { cents: 1500 }, { cents: 6000 }], printedTotalCents: null });
   expect(parse('บาร์บีคิว 90', 'น้ำบริสุทธิ์ 15', 'คิว 12', 'รวม 105')).toMatchObject({ items: [{ cents: 9000 }, { cents: 1500 }], printedTotalCents: 10500 });
+});
+
+test('a form with the total label printed just below its amount', () => {
+  const r = parseReceiptLines([
+    'ลําลับ รายการสินค้า จํานวน ราคา/หน่วย ราคารวม', '1 ทันตกรรม 1 1,000.00 1000.00', '2 ค่าเครื่องม็อแพทย์ 1 300.00 300.00',
+    'หมายเหตุ ราคารวม 1,300.00', 'ภาษีมูลค่าเพิ่ม(7%) 91.00', 'ส่วนลด 91.00', 'อ 1,300.00', 'จํานวนเงินรวมทั้งสิน', '(หนึ่งพันสามร้อยบาทถ้วน)',
+  ].map((text) => ({ text, confidence: 95 })));
+  expect(r.items.map((i) => i.cents)).toEqual([100000, 30000]);
+  expect(r).toMatchObject({ printedTotalCents: 130000, taxCents: 9100, discountCents: 9100 });
+  expect(addsUp(r)).toBe(true);
+});
+
+test('a form with satang in a column of its own', () => {
+  const r = parse('1 คําจัดการเรียนการสอน 50,000 00', '2 ค่าอุปกรณ์การเวียน 20,000 | 00', '3 ค่ากระดาษ 500 00', 'รวมบาท 70,500 00');
+  expect(r.items.map((i) => i.cents)).toEqual([5000000, 2000000, 50000]);
+  expect(r.printedTotalCents).toBe(7050000);
+  expect(addsUp(r)).toBe(true);
+});
+
+test('a small price after a quantity is not satang', () => {
+  expect(parse('ข้าว 2 50', 'รวม 50').printedTotalCents).toBe(5000);
+});
+
+test.each([
+  'ภาณีบูลคําเพิ่ม 7% 22400 บาท จําแวนเจ็นทั้งสิ้น 3,424.00 vn',
+  'ภาษีมูลคําเพิ่ม 7% 224.00 บาท จํานวนเงินทั้งสิ้น 3,424.00 บาท',
+  'จํานวนเจ็นทั้งสิ้น 3.424.00 บงาท',
+  'ภาณีบูลคําเพิ่ม 7% 22400 บาท จําแวนเต็นทั้งสิ้น 3,424.00 เทท',
+  'ภาษีบูลคําแพิ่ม 7% 22400 บาท จําแวนเจินทั้สิ้น 3,424.00 vn',
+])('finds the total in: %s', (line) => {
+  expect(parse(line, 'จํานวนเจ็นทั้งสิ้น สามพันสี่ร้อยยี่สิบสี่บาทถ้วน', 'จํานวนเงินที่ชําระ 3.328.00 บาท')).toMatchObject({ printedTotalCents: 342400 });
+});
+
+test('an amount followed by a unit is a quantity, not a price', () => {
+  expect(parse('ส้ม 1.00 ลูก')).toMatchObject(NOTHING);
 });

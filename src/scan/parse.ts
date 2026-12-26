@@ -1,7 +1,7 @@
 import { CURRENCIES } from '../currencies';
 import { parseMoney } from '../money';
 import type { Cents } from '../types';
-import { addDecimals, hasThai, thaiKind, tidyThai } from './thai';
+import { addDecimals, hasThai, thaiKind, tidyThai, tidyThaiPrice } from './thai';
 
 export interface OcrLine {
   text: string;
@@ -17,6 +17,8 @@ export interface ScanResult {
   printedTotalCents: Cents | null;
   /** Set when prices were found with no name beside them, a sign that part of the photo was not read */
   namesLost?: boolean;
+  /** Set when no line was clearly the final total, so tax or service may be missing from it */
+  maybeSubtotal?: boolean;
 }
 
 /** True when every line has a name and a price, and together they match the printed total. */
@@ -89,7 +91,7 @@ function kindOf(name: string): Kind {
 }
 
 export function parseReceiptLines(lines: OcrLine[]): ScanResult {
-  const tidy = lines.map((l) => ({ ...l, text: tidyThai(l.text).replace(/[−–—]/g, '-').replace(/\s+/g, ' ').replace(/(\d)[.,]-+(?=\s|$)/g, '$1.00').trim() }));
+  const tidy = lines.map((l) => ({ ...l, text: tidyThaiPrice(tidyThai(l.text).replace(/[−–—]/g, '-').replace(/\s+/g, ' ').replace(/(\d)[.,]-+(?=\s|$)/g, '$1.00').trim()) }));
   const result = parseLines(tidy);
   if (result.items.length > 0 || result.printedTotalCents !== null || !tidy.some((l) => hasThai(l.text))) return result;
   const whole = parseLines(tidy.map((l) => ({ ...l, text: addDecimals(l.text) })));
@@ -97,23 +99,38 @@ export function parseReceiptLines(lines: OcrLine[]): ScanResult {
   return addsUp(whole) ? whole : { ...whole, items: whole.items.map((i) => ({ ...i, doubtful: true })) };
 }
 
+function centsOf(amount: string): Cents | null {
+  if (ONE_DECIMAL.test(amount)) return null;
+  // "3.424.00" can only be 3,424.00 with its comma misread.
+  return parseMoney(/^\d{1,3}(?:[.,]\d{3})+[.,]\d{2}$/.test(amount) ? `${amount.slice(0, -3).replace(/[.,]/g, '')}.${amount.slice(-2)}` : amount);
+}
+
 function parseLines(lines: OcrLine[]): ScanResult {
   const result: ScanResult = { items: [], taxCents: 0, serviceCents: 0, discountCents: 0, printedTotalCents: null };
   let final: Cents | null | undefined;
   let sum: Cents | null = null;
 
-  for (const { text, confidence } of lines) {
+  // An amount with no real name beside it, by line, and lines that say "total" with no amount.
+  const loose = new Map<number, { cents: Cents; item?: ScanResult['items'][number] }>();
+  const labels: number[] = [];
+
+  for (const [index, { text, confidence }] of lines.entries()) {
     const match = PRICE.exec(text);
     const { amount = '', minus, minus2, minus3 } = match?.groups ?? {};
-    if (!match || !/\d/.test(amount) || DATE.test(amount)) continue;
+    if (!match || !/\d/.test(amount) || DATE.test(amount)) {
+      if (!match && kindOf(text) === 'total') labels.push(index);
+      continue;
+    }
     const name = text.slice(0, match.index).replace(/[\s.:\-_]+$/, '').trim();
     if (!/\p{L}/u.test(name)) {
       result.namesLost = true;
+      const cents = centsOf(amount);
+      if (cents !== null && !/[\p{L}\p{N}]/u.test(name)) loose.set(index, { cents });
       continue;
     }
 
     const negative = Boolean(minus || minus2 || minus3);
-    const cents = ONE_DECIMAL.test(amount) ? null : parseMoney(amount);
+    const cents = centsOf(amount);
     let kind = kindOf(name);
     if (negative && kind === 'item') kind = 'discount';
 
@@ -123,10 +140,21 @@ function parseLines(lines: OcrLine[]): ScanResult {
     else if (kind === 'item' || cents === null) {
       const quantity = Number(/^(\d{1,2})\s*[xX×]?\s+\p{L}/u.exec(name)?.[1] ?? 1) || 1;
       result.items.push({ name, cents, quantity: kind === 'item' ? quantity : 1, doubtful: cents === null || confidence < SURE });
+      if (kind === 'item' && cents !== null && /^\P{N}{1,3}$/u.test(name) && name.replace(/\P{L}/gu, '').length === 1) loose.set(index, { cents, item: result.items.at(-1) });
     } else if (kind === 'tax') result.taxCents += cents;
     else if (kind === 'service') result.serviceCents += cents;
     else result.discountCents += cents;
   }
+  if (final === undefined) {
+    // Tall or uneven rows are read as two lines, with the label above or below its amount.
+    const label = labels.findLast((i) => loose.has(i + 1) || loose.has(i - 1));
+    const found = label === undefined ? undefined : (loose.get(label + 1) ?? loose.get(label - 1));
+    if (found) {
+      final = found.cents;
+      result.items = result.items.filter((i) => i !== found.item);
+    }
+  }
   result.printedTotalCents = final === undefined ? sum : final;
+  if (final === undefined && sum !== null) result.maybeSubtotal = true;
   return result;
 }

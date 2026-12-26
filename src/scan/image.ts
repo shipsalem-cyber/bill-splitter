@@ -7,6 +7,50 @@ export function fitWithin(width: number, height: number, longest: number) {
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
 }
 
+/** Letters in small images, such as saved screenshots, are too small to read until they are enlarged. */
+export function readingSize(width: number, height: number) {
+  const scale = Math.min(3, Math.max(1, Math.sqrt(4_000_000 / (width * height))));
+  return fitWithin(width * scale, height * scale, LONGEST_SIDE);
+}
+
+/** Whitens the thin, long lines of a printed table, which the reader otherwise mixes up with the numbers beside them. */
+export function removeTableLines(pixels: Uint8ClampedArray, width: number, height: number): void {
+  const dark = new Uint8Array(width * height);
+  for (let i = 0; i < dark.length; i++) dark[i] = pixels[i * 4] < 160 ? 1 : 0;
+  const line = new Uint8Array(width * height);
+  const thickest = Math.max(4, Math.round(Math.max(width, height) / 250));
+  // Steps are 1 along a row and `width` down a column.
+  const find = (rows: number, length: number, across: number, along: number, shortest: number) => {
+    for (let row = 0; row < rows; row++) {
+      const at = (r: number, k: number) => r * across + k * along;
+      for (let start = 0; start < length; start++) {
+        if (!dark[at(row, start)]) continue;
+        let end = start;
+        while (end < length && dark[at(row, end)]) end++;
+        for (let k = start; end - start >= shortest && k < end; k++) {
+          let thickness = 1;
+          for (let r = row - 1; r >= 0 && thickness <= thickest && dark[at(r, k)]; r--) thickness++;
+          for (let r = row + 1; r < rows && thickness <= thickest && dark[at(r, k)]; r++) thickness++;
+          if (thickness <= thickest) line[at(row, k)] = 1;
+        }
+        start = end;
+      }
+    }
+  };
+  // Longer than any letter is tall, even when the picture is only a few lines high.
+  const shortest = Math.max(width, height) / 15;
+  find(height, width, width, 1, shortest);
+  find(width, height, 1, width, shortest);
+  // One pixel more on each side takes away the line's gray edge.
+  for (let i = 0; i < line.length; i++) {
+    if (!line[i]) continue;
+    const [x, y] = [i % width, Math.floor(i / width)];
+    for (let r = Math.max(0, y - 1); r <= Math.min(height - 1, y + 1); r++) {
+      for (let c = Math.max(0, x - 1); c <= Math.min(width - 1, x + 1); c++) pixels.fill(255, (r * width + c) * 4, (r * width + c) * 4 + 3);
+    }
+  }
+}
+
 /** Turns RGBA pixels gray and spreads the 1st to 99th percentile over the full range. */
 export function stretchContrast(pixels: Uint8ClampedArray): void {
   const histogram = new Uint32Array(256);
@@ -81,7 +125,7 @@ export function evenLight(pixels: Uint8ClampedArray, width: number, height: numb
   }
 }
 
-async function draw(file: Blob, longest: number): Promise<HTMLCanvasElement> {
+async function draw(file: Blob, size: (width: number, height: number) => { width: number; height: number }): Promise<HTMLCanvasElement> {
   const url = URL.createObjectURL(file);
   try {
     const image = new Image();
@@ -92,11 +136,12 @@ async function draw(file: Blob, longest: number): Promise<HTMLCanvasElement> {
       throw new NotAnImageError();
     }
     if (!image.naturalWidth || !image.naturalHeight) throw new NotAnImageError();
-    const { width, height } = fitWithin(image.naturalWidth, image.naturalHeight, longest);
+    const { width, height } = size(image.naturalWidth, image.naturalHeight);
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
     const context = canvas.getContext('2d', { willReadFrequently: true })!;
+    context.imageSmoothingQuality = 'high';
     context.fillStyle = '#fff';
     context.fillRect(0, 0, width, height);
     context.drawImage(image, 0, 0, width, height);
@@ -108,19 +153,20 @@ async function draw(file: Blob, longest: number): Promise<HTMLCanvasElement> {
 
 /** A smaller copy to keep: still readable when zoomed, and without the original's location data. */
 export async function shrinkPhoto(file: Blob): Promise<Blob | null> {
-  const canvas = await draw(file, 2000);
+  const canvas = await draw(file, (w, h) => fitWithin(w, h, 2000));
   const small = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.7));
   canvas.width = canvas.height = 0;
   return small;
 }
 
 /** Decodes a photo the right way up and makes the print easier to read, optionally removing shadows. */
-export async function prepareImage(file: Blob, removeShadows = false): Promise<HTMLCanvasElement> {
-  const canvas = await draw(file, LONGEST_SIDE);
+export async function prepareImage(file: Blob, { enlarge = false, removeShadows = false } = {}): Promise<HTMLCanvasElement> {
+  const canvas = await draw(file, enlarge ? readingSize : (w, h) => fitWithin(w, h, LONGEST_SIDE));
   const context = canvas.getContext('2d')!;
   const data = context.getImageData(0, 0, canvas.width, canvas.height);
   if (removeShadows) evenLight(data.data, canvas.width, canvas.height);
   stretchContrast(data.data);
+  removeTableLines(data.data, canvas.width, canvas.height);
   context.putImageData(data, 0, 0);
   return canvas;
 }

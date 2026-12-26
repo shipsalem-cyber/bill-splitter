@@ -10,15 +10,30 @@ export function tidyThai(text: string): string {
     .replace(/[\u0E50-\u0E59]/g, (d) => String(d.charCodeAt(0) - 0x0e50));
 }
 
+/** Joins satang printed in their own column, "50,000 | 00", and drops a "บาท" misread as "vn" or "บงาท". */
+export function tidyThaiPrice(text: string): string {
+  if (!hasThai(text)) return text;
+  // After a total, any short word is a misread "บาท". Elsewhere it can be a unit, as in "1.00 ลูก".
+  const priced = new RegExp(FINAL, 'u').test(plain(text)) ? text.replace(/(\d[.,]\d{2})\s+[\p{L}\p{M}]{2,4}$/u, '$1') : text;
+  return priced
+    .replace(/(\d[.,]\d{2})\s+(?:[a-z]{2,3}|บ\p{Script=Thai}{2,4})$/u, '$1')
+    .replace(/(^|\s)(\d{1,3}(?:,\d{3})+|\d+(?=\s*\|))[\s|]+(\d{2})$/, '$1$2.$3')
+    .replace(/(\s)(\d{2,3})\s+00$/, '$1$2.00');
+}
+
 /**
  * Tone marks are the part most often misread, so words are compared without them, or spaces and signs.
  * "บริสุทธิ์" (pure) is taken out because it contains the word for a net total.
  */
+/** Printed forms have a notes column beside the totals, and its heading is read as part of the same line. */
+const NOTES = /^\s*หมายเหตุ\s+(?=\S)/;
+
 const plain = (text: string) => text.replace(/[\u0E47-\u0E4E]/g, '').replace(/[^\p{L}\p{M}]/gu, '').replace(/บริสุทธิ/g, '').toLowerCase();
 
 const w = (...words: string[]) => words.map(plain).join('|');
 const TAX = w('ภาษี', 'vat');
-const FINAL = w('สุทธิ', 'ทั้งสิ้น');
+/** "ทั้งสิ้น" is also known with its "ง" lost or misread. */
+const FINAL = `${w('สุทธิ')}|ทั\\p{L}?สิน`;
 /** Checked in order; the first match decides. */
 const RULES: [ThaiKind, RegExp][] = [
   ['ignore', new RegExp(w('ก่อนภาษี', 'ก่อนvat', 'ก่อนหัก', 'ก่อนลด', 'ก่อนส่วนลด', 'ไม่รวม', 'มูลค่าสินค้า', 'ยกเว้นภาษี', 'หลังหัก', 'หลังส่วนลด', 'รวมย่อย', 'ยอดย่อย'))],
@@ -26,16 +41,19 @@ const RULES: [ThaiKind, RegExp][] = [
   ['discount', new RegExp(w('ส่วนลด', 'คูปอง'))],
   ['service', new RegExp(w('ค่าบริการ', 'เซอร์วิส') + `|^${plain('ทิป')}`)],
   // "ภาษี" alone is the tax; after a word for the total it only says that tax is included.
-  ['tax', new RegExp(`^(?!.*(${w('รวม')}|${FINAL}).*(${TAX})).*(${plain('ภาษี')})`)],
-  ['total', new RegExp(`${FINAL}|${w('ยอดชำระ', 'ยอดที่ต้องชำระ', 'ยอดเงินที่ชำระ')}`)],
+  ['tax', new RegExp(`^(?!.*(${w('รวม')}|${FINAL}).*(${TAX})).*(${plain('ภาษี')})`, 'u')],
+  ['total', new RegExp(`${FINAL}|${w('ยอดชำระ', 'ยอดที่ต้องชำระ', 'ยอดเงินที่ชำระ')}`, 'u')],
   // Anchored, because dishes use the same word: "ผัดผักรวม" is mixed vegetables, "รวมมิตร" a dessert.
-  ['sum', new RegExp(`^(${w('ยอด', 'ขอด', 'ราคา', 'จำนวน')})?(${w('เงิน')})?${w('รวม')}(${w('เงิน', 'ยอด', 'ราคา', 'เป็นเงิน', 'จำนวนเงิน', 'ค่าอาหาร', 'สินค้า')}|total)?$`)],
+  ['sum', new RegExp(`^(${w('ยอด', 'ขอด', 'ราคา', 'จำนวน')})?(${w('เงิน')})?${w('รวม')}(${w('เงิน', 'ยอด', 'ราคา', 'บาท', 'เป็นเงิน', 'จำนวนเงิน', 'ค่าอาหาร', 'สินค้า')}|total)?$`)],
   ['sum', new RegExp(`^(${w('ยอด', 'ราคา')})?${w('รวม')}(${TAX})`)],
 ];
 
 export function thaiKind(name: string): ThaiKind | null {
   if (!hasThai(name)) return null;
-  const words = plain(name);
+  // Two columns read as one line: the words next to the price are what it is for.
+  const last = /\d\s*(?:บาท|฿|%)?\s+([^\d]+)$/u.exec(name)?.[1];
+  if (last && new RegExp(FINAL, 'u').test(plain(last)) && last !== name) return thaiKind(last);
+  const words = plain(name.replace(NOTES, ''));
   return RULES.find(([, rule]) => rule.test(words))?.[0] ?? null;
 }
 
