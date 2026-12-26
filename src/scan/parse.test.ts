@@ -132,3 +132,11 @@ test('tax inside a total is still tax', () => {
   expect(parse('TOTAL 40.00', 'Total includes GST of 3.64')).toMatchObject({ taxCents: 364, printedTotalCents: 4000 });
   expect(parse('TOTAL 40.00', 'GST included in total 3.64')).toMatchObject({ taxCents: 364, printedTotalCents: 4000 });
 });
+
+test('a reading with prices that lost their names is not trusted, even when a cut-off subtotal adds up', () => {
+  const cut = parse('18.50', '28.00', 'btot 46.50', 'Tax 3.50', 'TOTAL 50.00');
+  const whole = parse('Pizza 18.50', 'Burger 28.00', 'Subtotal 46.50', 'Tax 3.50', 'TOTAL 50.00');
+  expect(addsUp(cut)).toBe(false);
+  expect(betterScan(cut, whole)).toBe(whole);
+  expect(addsUp(whole)).toBe(true);
+});

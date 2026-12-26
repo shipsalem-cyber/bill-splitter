@@ -30,22 +30,27 @@ export async function readBest(first: () => Promise<ScanResult>, second: () => P
   }
 }
 
+/** Thai comes first: the other order puts spaces inside Thai words. English reads just as well either way. */
+const LANGUAGES = ['tha', 'eng'];
+
 /** Reads receipts on this device with Tesseract. All its files come from our own site. */
-export function createDeviceReader(): ReceiptReader {
+export function createDeviceReader(languages = LANGUAGES): ReceiptReader {
   let starting: Promise<Worker> | null = null;
   let report: (fraction: number) => void = () => {};
 
   async function start(): Promise<Worker> {
     const { createWorker, OEM, PSM } = await import('tesseract.js');
     const files = new URL('ocr', document.baseURI).href;
-    // Tesseract never settles when its language file fails, so fetch that first and also listen for its errors.
-    const language = await fetch(`${files}/eng.traineddata.gz`);
-    if (!language.ok) throw new Error('The language file could not be downloaded');
-    await language.arrayBuffer();
+    // Tesseract never settles when a language file fails, so fetch those first and also listen for its errors.
+    await Promise.all(languages.map(async (name) => {
+      const file = await fetch(`${files}/${name}.traineddata.gz`);
+      if (!file.ok) throw new Error('The language files could not be downloaded');
+      await file.arrayBuffer();
+    }));
     let fail!: (e: unknown) => void;
     const failed = new Promise<never>((_, reject) => { fail = reject; });
     failed.catch(() => {});
-    const worker = await Promise.race([failed, createWorker('eng', OEM.LSTM_ONLY, {
+    const worker = await Promise.race([failed, createWorker(languages.join('+'), OEM.LSTM_ONLY, {
       workerPath: `${files}/worker.min.js`,
       corePath: files,
       langPath: files,

@@ -60,3 +60,11 @@ test('says so when only the language file cannot be downloaded', async ({ page }
   await page.goto(DEV);
   expect(await read(page, await receiptImage(page, DINNER))).toEqual({ error: 'ReaderUnavailableError' });
 });
+
+test('reads a Thai receipt', async ({ page }) => {
+  await page.goto(DEV);
+  const image = await receiptImage(page, ['ร้านอาหารริมทะเล', 'ข้าวผัดกุ้ง 120.00', 'ข้าวเหนียวมะม่วง 95.00', 'Coke 35.00', 'รวมเงิน 250.00', 'ค่าบริการ 25.00', 'ภาษีมูลค่าเพิ่ม 19.25', 'ยอดรวมสุทธิ 294.25']);
+  const { result } = await read(page, image);
+  expect(result.items.map((i: { name: string; cents: number }) => [i.name, i.cents])).toEqual([['ข้าวผัดกุ้ง', 12000], ['ข้าวเหนียวมะม่วง', 9500], ['Coke', 3500]]);
+  expect(result).toMatchObject({ serviceCents: 2500, taxCents: 1925, printedTotalCents: 29425 });
+});

@@ -27,5 +27,6 @@ so opening the dev server from a phone will not work.
 ## Good to know
 
 - Trips are kept in this browser only. Clearing site data deletes them; use Save backup to keep a copy.
-- The receipt reader (about 7 MB) downloads with the first scan, and after that scanning works offline.
-- It reads English print. Unclear prices are highlighted and must be fixed before moving on.
+- The receipt reader (about 8 MB) downloads with the first scan, and after that scanning works offline.
+- It reads Thai and English print, also mixed on one receipt. The app's own screens are in English.
+- Thai receipts without decimals ("ข้าวผัด 120") are read as whole baht. Unclear prices are highlighted and must be fixed before moving on.
