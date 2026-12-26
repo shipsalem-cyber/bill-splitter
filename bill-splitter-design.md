@@ -14,6 +14,7 @@ This section replaces everything below that mentions items, tax, tip steps, or p
 - A smaller copy of each photo (longest side 2000 px) is saved on the device and included in backups. Deleting the receipt or trip deletes it.
 - Receipts saved before this change become a total plus each person's amount, equal to the cent. Their item lists are gone, and they have no photo.
 - A trip can be deleted from the trip list or its settings, after a question. That removes its receipts and photos; other trips are untouched.
+- From 700 px wide, screens use two columns: photo beside the form, receipts beside the actions, payments beside each person. Phones keep one column. "Take photo" is left out where a mouse is the main pointer.
 - Thai and English receipts are both read.
 - Up to three readings are made until the items, or two readings, confirm the total: the photo as it is, enlarged with shadows removed, and in a mode for printed forms. Printed table lines are removed first. A subtotal alone never counts as confirmed.
 

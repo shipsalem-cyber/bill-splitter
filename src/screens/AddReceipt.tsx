@@ -26,7 +26,7 @@ export function AddReceipt({ tripId, onAdded, children }: { tripId: string; onAd
   }
 
   const picker = (label: string, icon: 'camera' | 'photo', extra: object) => (
-    <label className="file-button">
+    <label className={`file-button from-${icon}`}>
       <Icon name={icon} />{label}
       <input
         type="file" accept="image/*" className="sr-only" {...extra}

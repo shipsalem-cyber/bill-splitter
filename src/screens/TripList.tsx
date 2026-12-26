@@ -17,7 +17,7 @@ export function TripList() {
     <Page title="Trips">
       {failed && <Notice>This browser can't open saved trips. Private browsing may be blocking it.</Notice>}
       {trips?.length === 0 && <p className="muted">Keep a trip's receipts together, then settle up once. Everything stays on this device.</p>}
-      <ul className="rows">
+      <ul className="rows trips">
         {trips?.map((t) => (
           <li key={t.id}>
             <div className="row-with-action">

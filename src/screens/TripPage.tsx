@@ -14,7 +14,7 @@ const toTrips = { href: paths.trips, label: 'Back to trips' };
 
 export function NotFound({ error }: { error: string | null }) {
   return (
-    <main className="page">
+    <main className="page narrow">
       <h1>{error ? 'Something went wrong' : 'Trip not found'}</h1>
       <p className="muted">{error ?? 'It may have been deleted, or saved in a different browser.'}</p>
       <a className="button" href={paths.trips}>Back to trips</a>
@@ -35,22 +35,26 @@ export function TripPage({ tripId }: { tripId: string }) {
   return (
     <Page title={trip.name} subtitle={trip.people.map((p) => p.name).join(', ')} back={toTrips}>
       {error && <Notice>{error}</Notice>}
-      {receipts.length === 0 && <p className="muted">No receipts yet.</p>}
-      <ul className="rows">
-        {receipts.map((r) => <li key={r.id}><ReceiptRow trip={trip} receipt={r} /></li>)}
-      </ul>
-      <p className="total"><span>Trip total</span><strong>{formatMoney(total, trip.currency)}</strong></p>
-      <Settings trip={trip} change={state.change} />
-      <footer>
-        <AddReceipt tripId={trip.id} onAdded={state.reload}><button
-          type="button"
-          onClick={async () => {
-            const r = newReceipt(today());
-            if (await state.change((t) => ({ ...t, receipts: [...t.receipts, r] }))) go(paths.receipt(trip.id, r.id));
-          }}
-        ><Icon name="edit" />Type it in</button></AddReceipt>
-        <a className="button primary" href={paths.settle(trip.id)}>Settle up</a>
-      </footer>
+      <div className="columns">
+        <div className="column">
+          {receipts.length === 0 && <p className="muted">No receipts yet.</p>}
+          <ul className="rows">
+            {receipts.map((r) => <li key={r.id}><ReceiptRow trip={trip} receipt={r} /></li>)}
+          </ul>
+          <p className="total"><span>Trip total</span><strong>{formatMoney(total, trip.currency)}</strong></p>
+          <Settings trip={trip} change={state.change} />
+        </div>
+        <footer className="column">
+          <AddReceipt tripId={trip.id} onAdded={state.reload}><button
+            type="button"
+            onClick={async () => {
+              const r = newReceipt(today());
+              if (await state.change((t) => ({ ...t, receipts: [...t.receipts, r] }))) go(paths.receipt(trip.id, r.id));
+            }}
+          ><Icon name="edit" />Type it in</button></AddReceipt>
+          <a className="button primary" href={paths.settle(trip.id)}>Settle up</a>
+        </footer>
+      </div>
     </Page>
   );
 }

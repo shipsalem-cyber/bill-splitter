@@ -19,9 +19,17 @@ export function Icon({ name }: { name: keyof typeof ICONS }) {
   );
 }
 
-export function Page({ title, subtitle, back, children }: { title: string; subtitle?: ReactNode; back?: { href: string; label: string }; children: ReactNode }) {
+/** On phones everything is one column. On wider screens, `.columns` puts its `.column` children side by side. */
+export function Page({ title, subtitle, back, narrow, children }: {
+  title: string;
+  subtitle?: ReactNode;
+  back?: { href: string; label: string };
+  /** For screens that are a single short form, which would look stretched on a laptop */
+  narrow?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <main className="page">
+    <main className={narrow ? 'page narrow' : 'page'}>
       <header>
         {back && <a className="back" href={back.href} aria-label={back.label}><Icon name="back" /></a>}
         <h1>{title}</h1>

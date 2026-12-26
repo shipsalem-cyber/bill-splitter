@@ -33,31 +33,37 @@ function Result({ trip, settlement: s }: { trip: Trip; settlement: Settlement })
 
   return (
     <Page title="Settle up" subtitle={`${trip.name}, ${formatMoney(s.total, trip.currency)} in total`} back={{ href: paths.trip(trip.id), label: `Back to ${trip.name}` }}>
-      {s.payments.length === 0 && <p>{s.unfinishedIds.length === trip.receipts.length ? 'Nothing to settle yet' : 'Everyone is settled up'}</p>}
-      {s.payments.length > 0 && (
-        <ul className="rows" aria-label="Payments">
-          {s.payments.map((p) => (
-            <li key={`${p.from}-${p.to}`} className="row total">
-              <span>{person(p.from)} pays {person(p.to)}</span><strong>{formatMoney(p.cents)}</strong>
-            </li>
-          ))}
-        </ul>
-      )}
-      {s.unfinishedIds.map((id) => <Notice key={id}>{receipt(id)} is unfinished and not included</Notice>)}
-
-      <h2>Each person</h2>
-      <div>
-        {s.balances.map((b) => (
-          <details key={b.personId}>
-            <summary className="person"><span>{person(b.personId)}<small>Paid {formatMoney(b.paid)}, share {formatMoney(b.share)}</small></span></summary>
-            <ul className="rows">
-              {b.byReceipt.map((x) => (
-                <li key={x.receiptId}><a className="row" href={paths.receipt(trip.id, x.receiptId)}><span>{receipt(x.receiptId)}</span><span className="amount">{formatMoney(x.share)}</span></a></li>
+      <div className="columns">
+        <div className="column">
+          {s.payments.length === 0 && <p>{s.unfinishedIds.length === trip.receipts.length ? 'Nothing to settle yet' : 'Everyone is settled up'}</p>}
+          {s.payments.length > 0 && (
+            <ul className="rows" aria-label="Payments">
+              {s.payments.map((p) => (
+                <li key={`${p.from}-${p.to}`} className="row total">
+                  <span>{person(p.from)} pays {person(p.to)}</span><strong>{formatMoney(p.cents)}</strong>
+                </li>
               ))}
-              {b.byReceipt.length === 0 && <li className="muted">Not on any finished receipt</li>}
             </ul>
-          </details>
-        ))}
+          )}
+          {s.unfinishedIds.map((id) => <Notice key={id}>{receipt(id)} is unfinished and not included</Notice>)}
+        </div>
+
+        <div className="column">
+          <h2>Each person</h2>
+          <div>
+            {s.balances.map((b) => (
+              <details key={b.personId}>
+                <summary className="person"><span>{person(b.personId)}<small>Paid {formatMoney(b.paid)}, share {formatMoney(b.share)}</small></span></summary>
+                <ul className="rows">
+                  {b.byReceipt.map((x) => (
+                    <li key={x.receiptId}><a className="row" href={paths.receipt(trip.id, x.receiptId)}><span>{receipt(x.receiptId)}</span><span className="amount">{formatMoney(x.share)}</span></a></li>
+                  ))}
+                  {b.byReceipt.length === 0 && <li className="muted">Not on any finished receipt</li>}
+                </ul>
+              </details>
+            ))}
+          </div>
+        </div>
       </div>
 
       <footer>

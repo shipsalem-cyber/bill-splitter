@@ -23,7 +23,7 @@ export function NewTrip() {
   }
 
   return (
-    <Page title="New trip" back={{ href: paths.trips, label: 'Back to trips' }}>
+    <Page narrow title="New trip" back={{ href: paths.trips, label: 'Back to trips' }}>
       <InstallHint />
       <form onSubmit={submit}>
         <TextField label="Trip name" value={name} onChange={setName} placeholder="Beach weekend" />
